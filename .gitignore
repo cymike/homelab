@@ -16,6 +16,9 @@ credentials*
 # Local / generated artifacts
 *.log
 *.gz
+# Exception: the Debian netboot initrd ships in the repo (39 MB, under
+# GitHub's 100 MB per-file limit) — the PXE server needs it.
+!pxe/debian/initrd.gz
 *.zip
 *.tar.gz
 *.iso

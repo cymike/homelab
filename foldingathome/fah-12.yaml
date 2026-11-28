@@ -10,6 +10,17 @@
 #    ~14h, so the old 2h window could never finish one. After the window
 #    the client is told to finish the current WU, then shut down, so the
 #    Job completes and the WU credits to Mike's donor record.
+#  * EVICTION FIX 2026-11-27: tolerations (30 min) + backoffLimit 3.
+#    fah-13/15/16/17/19/20 Failed 2026-11-26 ~18:40 PT when the e1000e
+#    NIC hang recurred on kubeprox, kube1/4/5/6 went NotReady, and
+#    TaintManager evicted their pods (backoffLimit 0 = instant failure).
+#    The wrapper/finish logic was NOT the cause — the client log just
+#    stopped mid-WU at the outage minute. Tolerations let pods ride out
+#    short node outages (watchdog recovers in minutes); backoffLimit 3
+#    retries on the SAME PVC, and FAHClient resumes the WU from its
+#    15-min checkpoint instead of starting over.
+#    THIS FILE IS THE AUTOSCALER'S CLONE SOURCE — keep it in sync with
+#    fah-test-4.yaml (same content except names).
 # Image: linuxserver/foldingathome 7.6.21-ls38 (FAHClient v7, CPU-only).
 # Team 0 (no team chosen). Bounded run: 15h window + up to 2h finish grace.
 # State on a local-path PVC mounted at /config (the linuxserver image's
@@ -27,10 +38,22 @@ spec:
   suspend: true
   completions: 1
   parallelism: 1
-  backoffLimit: 0
+  backoffLimit: 3
   template:
     spec:
       restartPolicy: Never
+      # Ride out short node outages (e.g. e1000e hang + watchdog reset):
+      # default eviction is after 300s; 1800s covers the observed
+      # watchdog recoveries (minutes) with margin. See EVICTION FIX note.
+      tolerations:
+      - key: node.kubernetes.io/not-ready
+        operator: Exists
+        effect: NoExecute
+        tolerationSeconds: 1800
+      - key: node.kubernetes.io/unreachable
+        operator: Exists
+        effect: NoExecute
+        tolerationSeconds: 1800
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000
