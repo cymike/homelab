@@ -1,0 +1,156 @@
+# Folding@home Job 12 — scale-up (8 concurrent cymike jobs, Tue 2026-11-24).
+# Same image/config as fah-test-3 (non-root uid 1000), but:
+#  * identity comes from the fah-identity Secret (namespace batch) — the
+#    username and passkey NEVER appear in this manifest, the repo, or any
+#    doc. The wrapper reads them from env vars into config.xml at runtime.
+#  * WRAPPER FIX: --send-command shutdown (not quit). `quit` only closes
+#    the command connection and never stops the client, which is why
+#    fah-test-2 and fah-test-3 overran their windows and stayed Running.
+#  * WINDOW FIX: 15h folding window. Project 15503's 500k-step WU needs
+#    ~14h, so the old 2h window could never finish one. After the window
+#    the client is told to finish the current WU, then shut down, so the
+#    Job completes and the WU credits to Mike's donor record.
+#  * EVICTION FIX 2026-11-27: tolerations (30 min) + backoffLimit 3.
+#    fah-13/15/16/17/19/20 Failed 2026-11-26 ~18:40 PT when the e1000e
+#    NIC hang recurred on kubeprox, kube1/4/5/6 went NotReady, and
+#    TaintManager evicted their pods (backoffLimit 0 = instant failure).
+#    The wrapper/finish logic was NOT the cause — the client log just
+#    stopped mid-WU at the outage minute. Tolerations let pods ride out
+#    short node outages (watchdog recovers in minutes); backoffLimit 3
+#    retries on the SAME PVC, and FAHClient resumes the WU from its
+#    15-min checkpoint instead of starting over.
+#    THIS FILE IS THE AUTOSCALER'S CLONE SOURCE — keep it in sync with
+#    fah-test-4.yaml (same content except names).
+# Image: linuxserver/foldingathome 7.6.21-ls38 (FAHClient v7, CPU-only).
+# Team 0 (no team chosen). Bounded run: 15h window + up to 2h finish grace.
+# State on a local-path PVC mounted at /config (the linuxserver image's
+# config/state dir — NOT /fah).
+# Runs as uid 1000 (see securityContext below).
+# Proxy: tinyproxy on kubebase (10.11.175.130:8888), F@H-only filter.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: fah-36
+  namespace: batch
+  labels:
+    kueue.x-k8s.io/queue-name: batch
+spec:
+  suspend: true
+  completions: 1
+  parallelism: 1
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      # Ride out short node outages (e.g. e1000e hang + watchdog reset):
+      # default eviction is after 300s; 1800s covers the observed
+      # watchdog recoveries (minutes) with margin. See EVICTION FIX note.
+      tolerations:
+      - key: node.kubernetes.io/not-ready
+        operator: Exists
+        effect: NoExecute
+        tolerationSeconds: 1800
+      - key: node.kubernetes.io/unreachable
+        operator: Exists
+        effect: NoExecute
+        tolerationSeconds: 1800
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+      containers:
+      - name: foldingathome
+        image: lscr.io/linuxserver/foldingathome:7.6.21-ls38
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+        env:
+        - name: HTTP_PROXY
+          value: "http://10.11.175.130:8888"
+        - name: HTTPS_PROXY
+          value: "http://10.11.175.130:8888"
+        - name: http_proxy
+          value: "http://10.11.175.130:8888"
+        - name: https_proxy
+          value: "http://10.11.175.130:8888"
+        - name: NO_PROXY
+          value: "localhost,127.0.0.1"
+        - name: no_proxy
+          value: "localhost,127.0.0.1"
+        - name: FOLDING_USER
+          valueFrom:
+            secretKeyRef:
+              name: fah-identity
+              key: username
+        - name: FOLDING_PASSKEY
+          valueFrom:
+            secretKeyRef:
+              name: fah-identity
+              key: passkey
+        command: ["/bin/bash", "-c"]
+        args:
+        - |
+          set -x
+          mkdir -p /config
+          # Write config.xml from the Secret-fed env vars. FAHClient v7
+          # needs <proxy-enable> true (proxy defaults to DISABLED) and
+          # <proxy> as host:port ONLY (no http:// scheme), and <cpus>
+          # pinned to 2 (it detects the node's 8 CPUs, not the cgroup
+          # limit). The heredoc is UNQUOTED so $FOLDING_USER and
+          # $FOLDING_PASSKEY expand here; the config file is never
+          # printed (it holds the passkey) — only the user line is
+          # echoed back for verification.
+          cat > /config/config.xml << CFG
+          <config>
+            <user value="$FOLDING_USER"/>
+            <team value="0"/>
+            <passkey value="$FOLDING_PASSKEY"/>
+            <power value="full"/>
+            <gpu value="false"/>
+            <smp value="true"/>
+            <fold-anon value="false"/>
+            <slot id="0" type="CPU">
+              <cpus v="2"/>
+            </slot>
+            <command-port value="36330"/>
+            <proxy value="10.11.175.130:8888"/>
+            <proxy-enable value="true"/>
+          </config>
+          CFG
+          grep -o '<user value="[^"]*"' /config/config.xml || true
+          cd /config
+          # Start FAHClient v7 in the background (same flags as the
+          # image's own s6 run script, plus the proxy env vars above).
+          /app/usr/bin/FAHClient --http-addresses 0.0.0.0:7396 --allow 0/0 --web-allow 0/0 --command-allow-no-pass 0/0 &
+          FAH_PID=$!
+          echo "FAHClient started pid=$FAH_PID, folding window 54000s"
+          # Bounded window: 15 hours — long enough for a full ~14h WU.
+          sleep 54000
+          echo "Window done, sending finish (complete current WU, then stop)"
+          /app/usr/bin/FAHClient --send-command finish || true
+          # Wait up to 2h for the WU to finish (poll the log).
+          for i in $(seq 1 240); do
+            if grep -q "FINISHED_UNIT" /config/log.txt 2>/dev/null; then
+              echo "WU finished (FINISHED_UNIT seen in log)"
+              break
+            fi
+            sleep 30
+          done
+          echo "Shutting down client"
+          /app/usr/bin/FAHClient --send-command shutdown || kill $FAH_PID || true
+          wait $FAH_PID || true
+          echo "wrapper done"
+          exit 0
+        resources:
+          requests: {cpu: "2", memory: 1Gi}
+          limits: {cpu: "2", memory: 1Gi}
+        volumeMounts:
+        - name: fah-data
+          mountPath: /config
+      volumes:
+      - name: fah-data
+        persistentVolumeClaim:
+          claimName: fah-data-36
