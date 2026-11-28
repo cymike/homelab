@@ -45,6 +45,17 @@ hardening fixes (H3/M3/M4 — Mike wants to wait until he is physically at
 the machines again, in about a month, before making those changes).
 
 ### Added
+- **GitHub mirror — DONE 2026-11-27.**
+  The `homelab` repo is now public on GitHub at
+  https://github.com/cymike/homelab (177 files, 54 MB) so the code can
+  be shared with potential employers without exposing the private
+  Forgejo URL. Sanitized before pushing: Forgejo URL, kubebase
+  Tailscale address, DreamHost host/username, n8n owner email, and
+  default-login mentions all removed or parametrised; a fresh public
+  clone re-verified clean (0 scrub hits) and the CI starter
+  (yamllint / ansible-lint / shellcheck) ran green on the first push
+  (17 s). Pushed by Lytria at Mike's request, authenticated as cymike
+  via GitHub CLI (OAuth, workflow scope added for the workflow file).
 - **Terraform VPC demo module — code only, NOT applied — DONE 2026-11-26.**
   Mike chose "Do it" for the Ideas-tab card "Add a Terraform VPC module
   to your homelab repo" (idea_56d66ede5c9843b699c1f066dbd14657). New
