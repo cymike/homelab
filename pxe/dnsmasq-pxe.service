@@ -1,0 +1,26 @@
+# dnsmasq-pxe.service — proxy-DHCP + TFTP for PXE boot (kubebase)
+#
+# Runs dnsmasq (from the dnsmasq-base package) with the PXE config.
+# Install: copy to /etc/systemd/system/dnsmasq-pxe.service, then
+#   systemctl daemon-reload && systemctl enable --now dnsmasq-pxe.service
+# Logs: journalctl -u dnsmasq-pxe -f  (shows DHCP + TFTP requests)
+# Test: from a node, PXE boot and watch the log for the DHCP/TFTP hits.
+#
+# NOTE: this is a SEPARATE unit from the distro "dnsmasq" service (which
+# is not installed here — only dnsmasq-base is). It only listens on ens4
+# (the isolated network) and only answers PXE requests (proxy mode), so it
+# cannot interfere with the LAN or the existing DHCP server.
+
+[Unit]
+Description=dnsmasq proxy-DHCP + TFTP for PXE boot (kubebase, isolated net)
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/dnsmasq --no-daemon --conf-file=/etc/dnsmasq-pxe.conf
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

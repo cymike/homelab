@@ -1,0 +1,17 @@
+# This is the network config written by 'subiquity'
+# 2026-11-21: ens4 made static (was dhcp4) after kubebase lost its
+# isolated-side address when the DHCP lease failed — the whole
+# 10.11.175.0/24 net went dark from kubebase. Static .130 prevents it.
+network:
+  ethernets:
+    ens3: # nic1/br0 on truenas
+      dhcp4: true
+      dhcp6: true
+      match:
+        macaddress: 00:a0:98:74:60:f2
+      set-name: ens3
+    ens4: # nic2/br1 out to linksys switch
+      dhcp4: false
+      addresses:
+        - 10.11.175.130/24
+  version: 2

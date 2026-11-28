@@ -1,0 +1,33 @@
+# Minimal CI starter: lint the YAML, Ansible, and shell in this repo.
+# Runs on every push to main and on pull requests.
+name: Lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install linters
+        run: |
+          pip install yamllint ansible-lint
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+
+      - name: yamllint
+        run: yamllint .
+
+      - name: ansible-lint
+        run: ansible-lint ansible/
+
+      - name: shellcheck
+        run: shellcheck scripts/*.sh demo/*.sh

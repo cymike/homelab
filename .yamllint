@@ -1,0 +1,14 @@
+# yamllint config for this repo. Most YAML here is hand-written lab config.
+# kueue-manifests.yaml is the upstream Kueue install manifest, copied
+# verbatim from the release — excluded, it is not ours to restyle.
+extends: default
+rules:
+  document-start: disable
+  truthy: disable
+  line-length:
+    max: 160
+    level: warning
+  indentation:
+    indent-sequences: consistent
+ignore: |
+  kueue/kueue-manifests.yaml

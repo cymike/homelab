@@ -1,0 +1,10 @@
+#!ipxe
+# Embedded iPXE script - baked into the iPXE binary at build time
+# (make ... EMBED=embed.ipxe). Note: on this UEFI firmware the embedded
+# script does not run, so autoexec.ipxe (served via TFTP) is the reliable
+# path. This is kept in sync with autoexec.ipxe.
+# iPXE already has an IP when it starts (via UEFI PXE), so do NOT run
+# dhcp again - just chain to the main boot script over HTTP.
+# NOTE: this file must be pure ASCII. iPXE's script parser chokes on
+# non-ASCII characters and the script will silently fail to run.
+chain http://10.11.175.130:8081/boot.ipxe

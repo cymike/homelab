@@ -1,0 +1,46 @@
+// Grafana Alloy — tails the n8n disk-alert log and ships it to Loki.
+// Replaces Promtail (EOL March 2026; no longer shipped with Loki 3.7.x).
+// Log lines are one JSON object each, written by the :9001 alert listener.
+
+local.file_match "cluster_alerts" {
+  path_targets = [{
+    __path__ = "/var/log/cluster_alerts.log",
+    job      = "cluster_alerts",
+  }]
+}
+
+loki.source.file "cluster_alerts" {
+  targets    = local.file_match.cluster_alerts.targets
+  forward_to = [loki.process.cluster_alerts.receiver]
+}
+
+loki.process "cluster_alerts" {
+  stage.json {
+    expressions = {
+      alert      = "alert",
+      host       = "host",
+      mountpoint = "mountpoint",
+      freePct    = "freePct",
+      availGb    = "availGb",
+      sizeGb     = "sizeGb",
+      time       = "time",
+    }
+  }
+
+  // host + mountpoint as labels (low cardinality). The numeric fields stay
+  // in the log line so LogQL can unwrap them as metrics (unwrap freePct).
+  stage.labels {
+    values = {
+      host       = "host",
+      mountpoint = "mountpoint",
+    }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://localhost:3100/loki/api/v1/push"
+  }
+}

@@ -1,0 +1,9 @@
+network:
+  version: 2
+  ethernets:
+    eth1:
+      match:
+        macaddress: "bc:24:11:d2:34:fe"
+      addresses:
+      - "10.11.176.5/24"
+      set-name: "eth1"

@@ -1,0 +1,24 @@
+# Benchmark Job: ~2 min of CPU burn (prime sieve loop) to prove Kueue admission.
+# Submitted suspended with the queue-name label; Kueue admits it and unsuspends.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: prime-benchmark-1
+  namespace: batch
+  labels:
+    kueue.x-k8s.io/queue-name: batch
+spec:
+  suspend: true
+  completions: 1
+  parallelism: 1
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: prime
+        image: python:3.13-alpine
+        imagePullPolicy: IfNotPresent
+        command: ["python3", "-c", "import time; start=time.time(); end=start+120; n=0; total=0; sieve_n=2000000; \nwhile time.time()<end:\n    sieve=bytearray(b'\\x01')*(sieve_n+1); sieve[0:2]=b'\\x00\\x00'\n    import math\n    for i in range(2,int(math.isqrt(sieve_n))+1):\n        if sieve[i]:\n            step=i; start2=i*i; sieve[start2:sieve_n+1:step]=b'\\x00'*(((sieve_n-start2)//step)+1)\n    total+=sum(sieve); n+=1\nprint(f'prime-benchmark done: {n} sieve passes in {time.time()-start:.1f}s, primes counted {total}')"]
+        resources:
+          requests: {cpu: "2", memory: 512Mi}
+          limits: {cpu: "2", memory: 512Mi}

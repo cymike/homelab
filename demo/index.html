@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demolab — a K3s homelab</title>
+<meta name="description" content="A public demo snapshot of a private K3s cluster on a segmented network: Proxmox VMs and baremetal workers, n8n storage tracking, a Kueue batch-compute queue with Prometheus metrics, and a Grafana/Loki/Alloy observability stack.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1>Demolab — a K3s homelab</h1>
+    <p class="tagline">A public snapshot of a private K3s cluster on a segmented network, complete with monitoring and batch compute (metrics, log aggregation, alerting, and a Kueue job queue).</p>
+    <div class="stats" aria-label="Lab build counts from the changelog">
+      <div class="stat"><a href="changelog-bugs.html"><strong>42</strong></a><span>bugs found &amp; fixed</span></div>
+      <div class="stat"><a href="changelog-changes.html"><strong>89</strong></a><span>changes logged</span></div>
+      <div class="stat"><a href="changelog-human.html"><strong>19</strong></a><span>needed a human's call</span></div>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="On this page">
+    <strong>On this page</strong>
+    <ul>
+      <li><a href="#diagram">Network diagram</a></li>
+      <li><a href="#architecture">Architecture</a></li>
+      <li><a href="#snapshots-batch">Batch compute — snapshot</a></li>
+      <li><a href="#activity">Cluster activity</a></li>
+      <li><a href="#snapshots-fah">Folding@home — step progress</a></li>
+      <li><a href="#snapshots-kueue">Batch queue — Kueue status</a></li>
+      <li><a href="#snapshots-n8n">n8n — storage capacity workflow</a></li>
+      <li><a href="#snapshots-cluster">Cluster at a glance</a></li>
+      <li><a href="#snapshots-loki">Log aggregation — Loki</a></li>
+      <li><a href="#snapshots-proxmox">Virtualization — Proxmox</a></li>
+      <li><a href="#disk">Disk status</a></li>
+      <li><a href="#source">Source</a></li>
+    </ul>
+  </nav>
+
+<main class="content">
+
+  <section id="diagram">
+    <h2>Network diagram</h2>
+    <p>The lab at a glance:</p>
+    <!--
+      How this diagram works (readable, no JavaScript, no external assets):
+      - The photo is the real workbench hardware (workbench-v2.jpg).
+      - Labels are HTML chips positioned over the photo (percent-based,
+        same coordinates as the approved overlay); the orange dashed
+        lines are inline SVG. Labels are hostnames only — no addresses.
+      - prefers-reduced-motion: nothing here is animated.
+    -->
+    <div class="diagram">
+      <div class="diagram-inner">
+        <img class="diagram-photo" src="workbench-v2.jpg" alt="The homelab hardware on the workbench: a MacBook Pro on two towers, an 8-bay JBOD with a switch on top, and two small worker boxes">
+        <svg class="overlay" viewBox="0 0 1000 1000" preserveAspectRatio="none" role="img" aria-label="Network diagram overlaid on a photo of the actual hardware: the 8-port switch connects over the secondary network to kubeprox, kube2, and kube3; kubebase is a TrueNAS VM; a 4-port switch serves the main network.">
+          <g stroke="#ff9e00" stroke-width="10" stroke-linecap="round" opacity="0.25" fill="none">
+            <line x1="418" y1="600" x2="190" y2="635"/>
+            <line x1="418" y1="600" x2="684" y2="700"/>
+            <line x1="418" y1="600" x2="684" y2="790"/>
+          </g>
+          <g stroke="#ff9e00" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="16 12" fill="none" vector-effect="non-scaling-stroke">
+            <line x1="418" y1="600" x2="190" y2="635"/>
+            <line x1="418" y1="600" x2="684" y2="700"/>
+            <line x1="418" y1="600" x2="684" y2="790"/>
+          </g>
+          <g stroke="#ff9e00" stroke-width="2" fill="none" vector-effect="non-scaling-stroke">
+            <line x1="372" y1="411" x2="348" y2="411"/>
+            <line x1="418" y1="545" x2="418" y2="578"/>
+          </g>
+          <g fill="#ff9e00" stroke="#fff" stroke-width="1.5">
+            <circle cx="418" cy="600" r="8"/>
+            <circle cx="190" cy="635" r="7"/>
+            <circle cx="684" cy="700" r="7"/>
+            <circle cx="684" cy="790" r="7"/>
+            <circle cx="348" cy="411" r="5"/>
+          </g>
+        </svg>
+        <div class="chip" style="left: 21.6%; top: 27.8%;">MacBook Pro<small>remote admin - agents</small></div>
+        <div class="chip" style="left: 7%; top: 52%;">kubebase<small>TrueNAS VM</small></div>
+        <div class="chip" style="left: 19%; top: 76%;">kubeprox<small>hosts kube1, kube4&ndash;6 (VMs)</small></div>
+        <div class="chip" style="left: 43%; top: 41.1%;">4-port switch<small>main network</small></div>
+        <div class="chip" style="left: 41.8%; top: 52%;">8-port switch<small>secondary network</small></div>
+        <div class="chip" style="left: 44%; top: 69.8%;">8-bay JBOD<small>NAS storage</small></div>
+        <div class="chip" style="left: 68.4%; top: 70%;">kube2</div>
+        <div class="chip" style="left: 68.4%; top: 79%;">kube3</div>
+        <div class="chip legend" style="left: 2%; top: 94%;"><span class="dash"></span>secondary network</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="architecture">
+    <h2>Architecture</h2>
+    <p>The lab is a dual-homed K3s cluster on a segmented network. The control plane sits on a TrueNAS SCALE virtual machine; the workers run on a Proxmox VE host and on two baremetal hosts, all on an isolated network that cannot reach the LAN.</p>
+
+    <div class="nodes">
+      <div class="node control">
+        <h3>kubebase — control plane</h3>
+        <p>TrueNAS SCALE VM. Dual-homed by design:</p>
+        <ul>
+          <li><code>10.0.0.206</code> — LAN / management side</li>
+          <li><code>10.11.175.130</code> — isolated side</li>
+        </ul>
+        <p>Runs the observability stack (Grafana, Loki, Alloy), the n8n alert listener, and HAProxy.</p>
+      </div>
+      <div class="node control">
+        <h3>kubeprox — Proxmox host</h3>
+        <p>Proxmox VE 9.2.2. 40 threads, 60 GB RAM. Hosts the four worker VMs.</p>
+        <ul>
+          <li><code>10.11.175.201</code></li>
+          <li>VMs attach to bridge <code>vmbr0</code></li>
+        </ul>
+      </div>
+      <div class="node">
+        <h3>kube1 — worker (VM)</h3>
+        <p>VM on kubeprox. 8 vCPU, 16 GB RAM, 96 GB disk.</p>
+        <ul>
+          <li><code>10.11.175.101</code></li>
+          <li>Node Exporter 1.12.1 on <code>:9100</code></li>
+        </ul>
+      </div>
+      <div class="node">
+        <h3>kube4 — worker (VM)</h3>
+        <p>VM on kubeprox. 8 vCPU, 12 GB RAM, 76 GB disk.</p>
+        <ul>
+          <li><code>10.11.175.141</code></li>
+          <li>Node Exporter 1.12.1 on <code>:9100</code></li>
+        </ul>
+      </div>
+      <div class="node">
+        <h3>kube5 — worker (VM)</h3>
+        <p>VM on kubeprox. 8 vCPU, 12 GB RAM, 76 GB disk.</p>
+        <ul>
+          <li><code>10.11.175.142</code></li>
+          <li>Node Exporter 1.12.1 on <code>:9100</code></li>
+        </ul>
+      </div>
+      <div class="node">
+        <h3>kube6 — worker (VM)</h3>
+        <p>VM on kubeprox. 8 vCPU, 12 GB RAM, 76 GB disk.</p>
+        <ul>
+          <li><code>10.11.175.143</code></li>
+          <li>Node Exporter 1.12.1 on <code>:9100</code></li>
+        </ul>
+      </div>
+      <div class="node">
+        <h3>kube2 — worker</h3>
+        <p>Baremetal, isolated network only. Hosts n8n and PostgreSQL 16.</p>
+        <ul>
+          <li><code>10.11.175.121</code></li>
+          <li>Node Exporter 1.12.1 on <code>:9100</code></li>
+        </ul>
+      </div>
+      <div class="node">
+        <h3>kube3 — worker</h3>
+        <p>Baremetal, isolated network only.</p>
+        <ul>
+          <li><code>10.11.175.149</code></li>
+          <li>Node Exporter 1.12.1 on <code>:9100</code></li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>Networks</h3>
+    <table class="simple">
+      <thead>
+        <tr><th>Network</th><th>Role</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>10.0.0.0/24</code></td><td>LAN / management side — NAS, workstation, and public-facing services</td></tr>
+        <tr><td><code>10.11.175.0/24</code></td><td>Isolated worker plane — kubeprox, the four VMs, kube2, and kube3; the gateway does not route to the LAN</td></tr>
+        <tr><td><code>10.11.176.0/24</code></td><td>Carries inter-node compute traffic and the Folding@home data path</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Services</h3>
+    <ul>
+      <li><strong>Proxmox VE 9.2.2</strong> — virtualization host (kubeprox) for the four worker VMs</li>
+      <li><strong>n8n</strong> — automation engine; runs the storage-capacity workflow</li>
+      <li><strong>PostgreSQL 16</strong> — stateful database backing n8n (20&nbsp;Gi local-path volume)</li>
+      <li><strong>Node Exporter 1.12.1</strong> — host metrics on every worker, as a systemd service on <code>:9100</code></li>
+      <li><strong>Grafana 13.3.0 / Loki 3.7.9 / Alloy 1.21.3</strong> — observability stack on kubebase</li>
+      <li><strong>Kueue v0.20.6</strong> — batch-compute queue (<code>batch</code> ClusterQueue / LocalQueue); admits Jobs onto the five batch-eligible workers (kube2 is excluded so batch work can never starve n8n and PostgreSQL)</li>
+      <li><strong>Prometheus 3.16.0 / kube-state-metrics 2.20.0</strong> — metrics for the batch-compute platform, scraped into the <em>Batch compute</em> Grafana dashboard</li>
+      <li><strong>Folding@home</strong> — live: 8 jobs (fah-5…fah-12) under the cymike donor identity, all finished their 15-hour windows; traffic via the secondary network + a tinyproxy relay on kubebase, <code>:8888</code>, Folding@home destinations only</li>
+    </ul>
+
+    <h3>Monitoring pipeline</h3>
+    <p>Disk capacity is tracked end to end, from the hosts to a dashboard:</p>
+    <ol class="flow">
+      <li><strong>Node Exporter <code>:9100</code></strong><br>exposes host filesystem metrics on kube1–6</li>
+      <li><strong>n8n workflow</strong><br>polls <code>/metrics</code> every 5 minutes; alerts when a filesystem drops below <strong>10% free</strong></li>
+      <li><strong>HTTP listener <code>:9001</code></strong><br>receives the alert POST and appends one clean JSON line to <code>/var/log/cluster_alerts.log</code></li>
+      <li><strong>Alloy</strong><br>tails the alert log, parses the JSON, and ships it to Loki</li>
+      <li><strong>Loki</strong><br>stores the alert lines, indexed by host and mountpoint</li>
+      <li><strong>Grafana</strong><br><em>Cluster disk alerts</em> dashboard: alerts, lowest free %, and free % by host and mountpoint</li>
+    </ol>
+
+    <h3>Batch compute</h3>
+    <ul>
+      <li>Jobs are submitted to Kueue (<code>batch</code> ClusterQueue / LocalQueue), which admits them onto the five batch-eligible workers.</li>
+      <li>Prometheus scrapes Kueue and kube-state-metrics; Grafana's <em>Batch compute</em> dashboard shows queue depth, admitted and finished workloads, admission wait, job duration, and worker CPU and memory.</li>
+      <li>Six Folding@home panels — job active/completed, pod Running, CPUs allocated, node CPU, and job elapsed — track the folding workload on the same dashboard.</li>
+      <li>Folding@home runs on it: eight jobs under the cymike donor identity, traffic from the workers over the secondary network to a tinyproxy relay on kubebase (<code>:8888</code>), restricted to Folding@home destinations only.</li>
+    </ul>
+  </section>
+
+<!-- BEGIN SNAPSHOT: batch-compute — static approximation; replace with a direct Grafana screenshot later -->
+<section id="snapshots-batch">
+  <h2>Batch compute — snapshot</h2>
+  <p>Charts from the live "Batch compute" Grafana dashboard, drawn from Prometheus data for the last 24 hours. Static snapshot as of 2026-11-26 12:11 PT — they do not update on their own.</p>
+  <img src="snapshots/snapshot-cpu.png" alt="Worker CPU percent by node, last 24 hours" style="width:100%;height:auto;display:block;margin:12px 0;">
+  <p>Worker CPU: the four batch nodes (kube1, kube4, kube5, kube6) jump to ~51% when the folding fleet starts; kube2 and kube3 stay near idle (kube2 runs n8n + Postgres and is excluded from batch; kube3 simply got no jobs this round).</p>
+  <img src="snapshots/snapshot-memory.png" alt="Worker memory percent by node, last 24 hours" style="width:100%;height:auto;display:block;margin:12px 0;">
+  <p>Worker memory: kube2 sits near 40% (3&nbsp;GB RAM, n8n + Postgres), kube3 near 26%, the four VM workers at 5–9%.</p>
+  <img src="snapshots/snapshot-queue.png" alt="Kueue queue depth and admitted vs finished workloads per hour, last 24 hours" style="width:100%;height:auto;display:block;margin:12px 0;">
+  <p>Queue depth stayed at 0 all day — nothing waited. The old folding fleet finished yesterday around midday; the new fleet was admitted at 11:35 PT today.</p>
+  <img src="snapshots/snapshot-fah.png" alt="Folding@home active jobs, running pods, and cumulative completed jobs, last 24 hours" style="width:100%;height:auto;display:block;margin:12px 0;">
+  <p>Folding@home: 8 jobs active and 8 pods Running as of the snapshot; 9 jobs completed in total (fah-test-4 plus fah-5…fah-12).</p>
+  <img src="snapshots/snapshot-latency.png" alt="Kueue admission wait and job duration percentiles, last 24 hours" style="width:100%;height:auto;display:block;margin:12px 0;">
+  <p>Admission wait is fast (p50 ~0.5&nbsp;s, p95 ~1.0–1.4&nbsp;s). Job duration is shown on a log scale: the long jobs are the 15-hour folding windows, the short ones are the benchmark and clock-test jobs.</p>
+</section>
+<!-- END SNAPSHOT: batch-compute -->
+
+  <section id="activity">
+    <h2>Cluster activity — Folding@home</h2>
+    <p>Eight jobs (fah-5…fah-12) folded under the cymike donor identity and finished their 15-hour windows. 3 work units, about 4,000 points (as of 2026-11-25). No jobs running right now.</p>
+  </section>
+
+<!-- BEGIN SNAPSHOT: fah-progress — static approximation; replace with a direct screenshot later -->
+<section id="snapshots-fah">
+  <h2>Folding@home — step progress</h2>
+  <p>Step counts read from each folding pod's log at 2026-11-26 12:13 PT. fah-13 started earlier (~10:20 PT); fah-14…fah-20 started 11:35 PT. Static snapshot — it does not update on its own.</p>
+  <table class="simple">
+    <thead><tr><th>Job</th><th>Node</th><th>Work unit</th><th class="num">Steps done</th><th class="num">%</th><th>Progress</th></tr></thead>
+    <tbody>
+      <tr><td>fah-13</td><td>kube1</td><td>2,500,000 steps</td><td class="num">1,500,000</td><td class="num">60%</td><td><div class="bar"><div class="fill ok" style="width:60%"></div></div></td></tr>
+      <tr><td>fah-14</td><td>kube4</td><td>2,500,000 steps</td><td class="num">325,000</td><td class="num">13%</td><td><div class="bar"><div class="fill ok" style="width:13%"></div></div></td></tr>
+      <tr><td>fah-15</td><td>kube5</td><td>500,000 steps</td><td class="num">10,000</td><td class="num">2%</td><td><div class="bar"><div class="fill ok" style="width:2%"></div></div></td></tr>
+      <tr><td>fah-16</td><td>kube6</td><td>500,000 steps</td><td class="num">15,000</td><td class="num">3%</td><td><div class="bar"><div class="fill ok" style="width:3%"></div></div></td></tr>
+      <tr><td>fah-17</td><td>kube1</td><td>500,000 steps</td><td class="num">15,000</td><td class="num">3%</td><td><div class="bar"><div class="fill ok" style="width:3%"></div></div></td></tr>
+      <tr><td>fah-18</td><td>kube4</td><td>500,000 steps</td><td class="num">15,000</td><td class="num">3%</td><td><div class="bar"><div class="fill ok" style="width:3%"></div></div></td></tr>
+      <tr><td>fah-19</td><td>kube5</td><td>500,000 steps</td><td class="num">15,000</td><td class="num">3%</td><td><div class="bar"><div class="fill ok" style="width:3%"></div></div></td></tr>
+      <tr><td>fah-20</td><td>kube6</td><td>500,000 steps</td><td class="num">15,000</td><td class="num">3%</td><td><div class="bar"><div class="fill ok" style="width:3%"></div></div></td></tr>
+    </tbody>
+  </table>
+  <p>Step progress lives only in the pod logs — Prometheus does not see it. The two 2,500,000-step work units advance much faster per step than the 500,000-step ones (different projects, different step sizes).</p>
+</section>
+<!-- END SNAPSHOT: fah-progress -->
+
+<!-- BEGIN SNAPSHOT: kueue — static approximation; replace with a direct screenshot later -->
+<section id="snapshots-kueue">
+  <h2>Batch queue — Kueue status</h2>
+  <p>Queue state as of 2026-11-26 12:12 PT. Static snapshot — it does not update on its own.</p>
+  <table class="simple">
+    <tbody>
+      <tr><td>ClusterQueue</td><td>batch (BestEffortFIFO)</td></tr>
+      <tr><td>Quota</td><td>34 CPU / 46 GiB</td></tr>
+      <tr><td>Resource flavor</td><td>cpu-workers — kube1, kube3, kube4, kube5, kube6 (kube2 excluded so batch never starves n8n + Postgres)</td></tr>
+      <tr><td>Pending workloads</td><td>0</td></tr>
+      <tr><td>Admitted workloads (now)</td><td>8</td></tr>
+      <tr><td>Admitted workloads (total)</td><td>23</td></tr>
+      <tr><td>Finished workloads (total)</td><td>10</td></tr>
+      <tr><td>Jobs succeeded, batch namespace</td><td>11</td></tr>
+    </tbody>
+  </table>
+</section>
+<!-- END SNAPSHOT: kueue -->
+
+<!-- BEGIN SNAPSHOT: n8n-workflow — static approximation; replace with a direct screenshot later -->
+<section id="snapshots-n8n">
+  <h2>n8n — storage capacity workflow</h2>
+  <p>Static diagram of the live "Storage capacity tracking" workflow (id <code>SMCnSplrEE372Rp1</code>), drawn from the workflow definition. It runs every 5 minutes: three HTTP nodes poll kube1–3 <code>:9100/metrics</code>, the results are tagged per host, a Code node parses filesystem metrics (alert below 10% free), and an If node either formats an alert and posts it to the alert listener or does nothing. Snapshot as of 2026-11-26.</p>
+  <img src="snapshots/snapshot-n8n-workflow.svg" alt="n8n workflow diagram: schedule trigger, three metric polls, tag nodes, parse, if below threshold then format alert and send to log, else nothing to do" style="width:100%;height:auto;display:block;margin:12px 0;">
+</section>
+<!-- END SNAPSHOT: n8n-workflow -->
+
+<!-- BEGIN SNAPSHOT: cluster — static approximation; replace with a direct screenshot later -->
+<section id="snapshots-cluster">
+  <h2>Cluster at a glance</h2>
+  <p>Node and pod state as of 2026-11-26 12:12 PT. Static snapshot — it does not update on its own.</p>
+  <table class="simple">
+    <thead><tr><th>Node</th><th>Role</th><th>Status</th><th>K3s</th><th>OS</th><th>Age</th></tr></thead>
+    <tbody>
+      <tr><td>kubebase</td><td>control-plane</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 26.04.1 LTS</td><td>85d</td></tr>
+      <tr><td>kube1</td><td>worker (VM)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 24.04.5 LTS</td><td>8d</td></tr>
+      <tr><td>kube2</td><td>worker (bare metal)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 26.04.1 LTS</td><td>82d</td></tr>
+      <tr><td>kube3</td><td>worker (bare metal)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 26.04.1 LTS</td><td>82d</td></tr>
+      <tr><td>kube4</td><td>worker (VM)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 24.04.5 LTS</td><td>8d</td></tr>
+      <tr><td>kube5</td><td>worker (VM)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 24.04.5 LTS</td><td>8d</td></tr>
+      <tr><td>kube6</td><td>worker (VM)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 24.04.5 LTS</td><td>8d</td></tr>
+    </tbody>
+  </table>
+  <p>37 pods running: batch 19, kube-system 13, monitoring 2, databases 1, n8n 1, kueue-system 1.</p>
+</section>
+<!-- END SNAPSHOT: cluster -->
+
+<!-- BEGIN SNAPSHOT: loki — static approximation; replace with a direct screenshot later -->
+<section id="snapshots-loki">
+  <h2>Log aggregation — Loki</h2>
+  <p>Static snapshot as of 2026-11-26 12:12 PT. <strong>0 alert lines in the last 24 hours.</strong> The cluster-alert log is empty — no filesystem has dropped below 10% free, so nothing fired. Loki holds no log streams for the last 24 hours (verified via the Loki API). An empty result is the correct result here: the dashboard stays empty until something actually alerts.</p>
+</section>
+<!-- END SNAPSHOT: loki -->
+
+<!-- BEGIN SNAPSHOT: proxmox — static approximation; replace with a direct screenshot later -->
+<section id="snapshots-proxmox">
+  <h2>Virtualization — Proxmox</h2>
+  <p>Host and VM state as of 2026-11-26 12:13 PT, from the Proxmox API. Static snapshot — it does not update on its own.</p>
+  <table class="simple">
+    <tbody>
+      <tr><td>Host</td><td>kubeprox — Proxmox VE 9.2.2, kernel 7.0.2-6-pve, up 8d 17h</td></tr>
+      <tr><td>Load average</td><td>17.2 / 17.1 / 15.3 (40 threads)</td></tr>
+      <tr><td>Memory</td><td>21.8 GiB used of 67.4 GiB (32%)</td></tr>
+      <tr><td>VM 101 — kube1</td><td>running — 16 GiB RAM, 96 GB disk</td></tr>
+      <tr><td>VM 104 — kube4</td><td>running — 12 GiB RAM, 76 GB disk</td></tr>
+      <tr><td>VM 105 — kube5</td><td>running — 12 GiB RAM, 76 GB disk</td></tr>
+      <tr><td>VM 106 — kube6</td><td>running — 12 GiB RAM, 76 GB disk</td></tr>
+      <tr><td>Storage — local</td><td>98 GB, 4.3% used</td></tr>
+      <tr><td>Storage — local-lvm</td><td>354 GB, 8.5% used</td></tr>
+      <tr><td>Storage — sdb-thin</td><td>3.9 TB, 0% used</td></tr>
+    </tbody>
+  </table>
+</section>
+<!-- END SNAPSHOT: proxmox -->
+
+  <section id="disk">
+    <h2>Disk status</h2>
+    <p>Snapshot as of <strong>2026-11-23 13:54 PST</strong>. The live Grafana dashboard is LAN-only, so this page shows a snapshot rather than a live embed.</p>
+    <p id="data-source" class="muted">Rendered from the built-in snapshot.</p>
+    <table id="disk-table">
+      <thead>
+        <tr>
+          <th>Host</th>
+          <th class="num">Size</th>
+          <th class="num">Free</th>
+          <th class="num">Free %</th>
+          <th>Free-space bar</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>kube1</td>
+          <td class="num">98.73 GB</td><td class="num">94.68 GB</td><td class="num">95.9%</td>
+          <td><div class="bar"><div class="fill ok" style="width:95.9%"></div></div></td>
+        </tr>
+        <tr>
+          <td>kube2</td>
+          <td class="num">250.9 GB</td><td class="num">222.22 GB</td><td class="num">88.57%</td>
+          <td><div class="bar"><div class="fill ok" style="width:88.57%"></div></div></td>
+        </tr>
+        <tr>
+          <td>kube3</td>
+          <td class="num">105.09 GB</td><td class="num">84.09 GB</td><td class="num">80.02%</td>
+          <td><div class="bar"><div class="fill ok" style="width:80.02%"></div></div></td>
+        </tr>
+        <tr>
+          <td>kube4</td>
+          <td class="num">77.93 GB</td><td class="num">73.85 GB</td><td class="num">94.77%</td>
+          <td><div class="bar"><div class="fill ok" style="width:94.77%"></div></div></td>
+        </tr>
+        <tr>
+          <td>kube5</td>
+          <td class="num">77.93 GB</td><td class="num">73.86 GB</td><td class="num">94.79%</td>
+          <td><div class="bar"><div class="fill ok" style="width:94.79%"></div></div></td>
+        </tr>
+        <tr>
+          <td>kube6</td>
+          <td class="num">77.93 GB</td><td class="num">73.4 GB</td><td class="num">94.19%</td>
+          <td><div class="bar"><div class="fill ok" style="width:94.19%"></div></div></td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="muted">Alert threshold: below 10% free. All filesystems are currently healthy — nothing is near the threshold.</p>
+  </section>
+
+  <section id="source">
+    <h2>Source</h2>
+    <p>The infrastructure is versioned as code in a private Forgejo instance, following infrastructure-as-code practice. Source is available on request — the public demo intentionally does not link the self-hosted instance.</p>
+  </section>
+
+</main>
+</div>
+
+<script>
+(function () {
+  var tbody = document.querySelector('#disk-table tbody');
+  var note = document.getElementById('data-source');
+  if (!tbody) return;
+
+  function barClass(freePct) {
+    if (freePct < 10) return 'bad';
+    if (freePct < 20) return 'warn';
+    return 'ok';
+  }
+
+  function row(fs) {
+    return '<tr>' +
+      '<td>' + fs.host + '</td>' +
+      '<td class="num">' + fs.sizeGb + ' GB</td>' +
+      '<td class="num">' + fs.availGb + ' GB</td>' +
+      '<td class="num">' + fs.freePct + '%</td>' +
+      '<td><div class="bar"><div class="fill ' + barClass(fs.freePct) + '" style="width:' + fs.freePct + '%"></div></div></td>' +
+      '</tr>';
+  }
+
+  fetch('status.json')
+    .then(function (resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      return resp.json();
+    })
+    .then(function (data) {
+      if (!data || !Array.isArray(data.filesystems)) return;
+      tbody.innerHTML = data.filesystems.map(row).join('');
+      if (note) {
+        note.textContent = 'Rendered from status.json (snapshot ' + (data.snapshotLabel || data.snapshot) + ').';
+      }
+    })
+    .catch(function () {
+      if (note) {
+        note.textContent = 'Rendered from the built-in snapshot (status.json could not be loaded).';
+      }
+    });
+})();
+</script>
+
+</body>
+</html>

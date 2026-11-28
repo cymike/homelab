@@ -1,0 +1,7 @@
+[Unit]
+Description=e1000e hang watchdog (reset nic0 on Detected Hardware Unit Hang)
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/e1000e-watchdog.sh

@@ -1,0 +1,2 @@
+# Allow tinyproxy to read the F@H filter file
+/etc/tinyproxy/fah-filter r,

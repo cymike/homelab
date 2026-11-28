@@ -1,0 +1,15 @@
+[Unit]
+Description=Grafana dashboards (homelab)
+After=network.target loki.service
+Wants=loki.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/grafana
+ExecStart=/opt/grafana/bin/grafana server --homepath=/opt/grafana --config=/etc/grafana/grafana.ini --packaging=tar
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

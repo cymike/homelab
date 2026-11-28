@@ -1,0 +1,12 @@
+#!ipxe
+# Debian 13 (trixie) netboot installer - PXE test.
+# Proves the PXE path works with an initrd that HAS network drivers.
+# The installer will get an IP via DHCP and show its UI. It will fail
+# to download packages (no internet on the isolated net) - that is
+# expected and fine for this test. Just confirm it gets an IP and
+# shows the installer.
+# NOTE: pure ASCII only - iPXE chokes on non-ASCII.
+echo Booting Debian 13 installer (PXE test) ...
+kernel http://10.11.175.130:8081/debian/linux
+initrd http://10.11.175.130:8081/debian/initrd.gz
+boot

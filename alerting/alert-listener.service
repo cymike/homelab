@@ -1,0 +1,12 @@
+[Unit]
+Description=Cluster alert HTTP listener (n8n disk alerts -> /var/log/cluster_alerts.log)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /home/cy/alert-listener.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

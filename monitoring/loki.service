@@ -1,0 +1,15 @@
+[Unit]
+Description=Loki log aggregation (homelab)
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/local/bin/loki -config.file=/etc/loki/loki.yaml
+Restart=always
+RestartSec=5
+# Loki writes chunks/index under /var/lib/loki (created at install).
+
+[Install]
+WantedBy=multi-user.target

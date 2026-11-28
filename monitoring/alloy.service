@@ -1,0 +1,15 @@
+[Unit]
+Description=Grafana Alloy log shipper (homelab)
+After=network.target loki.service
+Wants=loki.service
+
+[Service]
+Type=simple
+User=root
+# Runs as root so it can read /var/log/cluster_alerts.log (root:adm).
+ExecStart=/usr/local/bin/alloy run --server.http.listen-addr=127.0.0.1:12345 --storage.path=/var/lib/alloy /etc/alloy/config.alloy
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

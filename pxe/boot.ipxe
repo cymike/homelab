@@ -1,0 +1,23 @@
+#!ipxe
+# Main PXE boot script - served over HTTP from kubebase (10.11.175.130:8081).
+# Boots the Proxmox VE 9.2 installer (interactive) on the target node.
+# The installer kernel + initrd are fetched over HTTP; the installer then
+# downloads the full ISO itself (via the proxmox-iso-url parameter) to
+# /proxmox.iso inside the initramfs and mounts it.
+#
+# To install: on the target node, PXE/network boot. The installer UI appears
+# (same as from USB). Install to sda, management IP 10.11.175.201/24,
+# hostname kubeprox. See proxmox/kubeprox-install.md for the steps.
+#
+# If the interactive installer does not fetch the ISO, fall back to the
+# automated path: add "proxmox-start-auto-installer" to the kernel line and
+# serve an answer.toml (see docs/pxe-boot.md).
+#
+# NOTE: this file must be pure ASCII. iPXE's script parser chokes on
+# non-ASCII characters (em dashes, curly quotes, etc.) and the script
+# will silently fail to run. Do not add any.
+
+echo Booting Proxmox VE 9.2 installer (interactive) ...
+kernel http://10.11.175.130:8081/pve/linux26 initrd=initrd ro ramdisk_size=16777216 rw proxmox-iso-url=http://10.11.175.130:8081/pve/proxmox-ve_9.2-1.iso
+initrd --name initrd http://10.11.175.130:8081/pve/initrd
+boot

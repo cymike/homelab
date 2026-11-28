@@ -1,0 +1,36 @@
+# Kueue queues. Flavor covers the 5 batch-eligible workers only (kube1, kube3,
+# kube4, kube5, kube6) -- kube2 is excluded so batch work can never starve n8n +
+# Postgres (4 CPU / 3.4 Gi, the tight node). Quota = those 5 nodes' allocatable
+# (36 CPU / ~49.5 Gi) minus headroom: 34 CPU / 46 Gi.
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: ResourceFlavor
+metadata:
+  name: cpu-workers
+spec:
+  nodeLabels:
+    batch-eligible: "true"
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: ClusterQueue
+metadata:
+  name: batch
+spec:
+  namespaceSelector: {}
+  queueingStrategy: BestEffortFIFO
+  resourceGroups:
+  - coveredResources: ["cpu", "memory"]
+    flavors:
+    - name: cpu-workers
+      resources:
+      - name: "cpu"
+        nominalQuota: 34
+      - name: "memory"
+        nominalQuota: 46Gi
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: LocalQueue
+metadata:
+  name: batch
+  namespace: batch
+spec:
+  clusterQueue: batch

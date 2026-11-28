@@ -1,0 +1,41 @@
+# IaC hygiene — do not commit these
+
+# Secrets / credentials (none are in this repo by design)
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+*.env
+.env
+credentials*
+*secret*
+*token*
+
+# Local / generated artifacts
+*.log
+*.gz
+*.zip
+*.tar.gz
+*.iso
+node_exporter-*.linux-amd64.tar.gz
+grafana-*.linux-amd64.tar.gz
+loki-linux-amd64.zip
+alloy-linux-amd64.zip
+
+# Editor / OS
+.DS_Store
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Ansible
+*.retry
+
+# Terraform (local cache / state — never commit)
+.terraform/
+*.tfstate
+*.tfstate.backup

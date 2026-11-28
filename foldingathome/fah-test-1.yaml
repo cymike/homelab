@@ -1,0 +1,109 @@
+# Folding@home test Job 1 — first F@H run in the cluster.
+# Image: linuxserver/foldingathome 7.6.21-ls38 (FAHClient v7, CPU-only).
+# Anonymous, team 0, no passkey. Bounded run: 2h folding window, then
+# finish the current WU and exit so the Job completes and Kueue can admit
+# the next one. State on a local-path PVC mounted at /config (the
+# linuxserver image's config/state dir — NOT /fah, which is the official
+# image's path; the design doc's /fah does not apply to this image).
+# The container runs as root (the linuxserver abc user is created by
+# /init, which this wrapper bypasses); FAHClient runs as root too.
+# Harden to a non-root uid later — noted as a follow-up, not a blocker.
+# Proxy: tinyproxy on kubebase (10.11.175.130:8888), F@H-only filter.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: fah-test-1
+  namespace: batch
+  labels:
+    kueue.x-k8s.io/queue-name: batch
+spec:
+  suspend: true
+  completions: 1
+  parallelism: 1
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: foldingathome
+        image: lscr.io/linuxserver/foldingathome:7.6.21-ls38
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: HTTP_PROXY
+          value: "http://10.11.175.130:8888"
+        - name: HTTPS_PROXY
+          value: "http://10.11.175.130:8888"
+        - name: http_proxy
+          value: "http://10.11.175.130:8888"
+        - name: https_proxy
+          value: "http://10.11.175.130:8888"
+        - name: NO_PROXY
+          value: "localhost,127.0.0.1"
+        - name: no_proxy
+          value: "localhost,127.0.0.1"
+        command: ["/bin/bash", "-c"]
+        args:
+        - |
+          set -x
+          mkdir -p /config
+          # Always (re)write config.xml so the proxy is enabled. FAHClient
+          # v7 has a proxy option but it defaults to DISABLED
+          # (proxy-enable=false) — setting <proxy> alone is not enough.
+          # Two gotchas found by testing:
+          #  * <proxy> must be host:port ONLY (no http:// scheme) — with
+          #    the scheme, FAHClient tries to DNS-resolve the whole
+          #    "http://10.11.175.130" string as a hostname and fails.
+          #  * FAHClient detects the NODE's CPU count (8) for the SMP
+          #    slot, not the cgroup limit (2) — pin <cpus> to 2 so it
+          #    does not spawn 8 threads throttled to 2 CPU.
+          cat > /config/config.xml << 'CFG'
+          <config>
+            <user value="Anonymous"/>
+            <team value="0"/>
+            <passkey value=""/>
+            <power value="full"/>
+            <gpu value="false"/>
+            <smp value="true"/>
+            <fold-anon value="true"/>
+            <slot id="0" type="CPU">
+              <cpus v="2"/>
+            </slot>
+            <command-port value="36330"/>
+            <proxy value="10.11.175.130:8888"/>
+            <proxy-enable value="true"/>
+          </config>
+          CFG
+          cat /config/config.xml
+          cd /config
+          # Start FAHClient v7 in the background (same flags as the
+          # image's own s6 run script, plus the proxy env vars above).
+          /app/usr/bin/FAHClient --http-addresses 0.0.0.0:7396 --allow 0/0 --web-allow 0/0 --command-allow-no-pass 0/0 &
+          FAH_PID=$!
+          echo "FAHClient started pid=$FAH_PID, folding window 7200s"
+          # Bounded window: 2 hours of folding for the first test.
+          sleep 7200
+          echo "Window done, sending finish (complete current WU, then stop)"
+          /app/usr/bin/FAHClient --send-command finish || true
+          # Wait up to 60 min for the WU to finish (poll the log).
+          for i in $(seq 1 120); do
+            if grep -q "FINISHED_UNIT" /config/log.txt 2>/dev/null; then
+              echo "WU finished (FINISHED_UNIT seen in log)"
+              break
+            fi
+            sleep 30
+          done
+          echo "Exiting client"
+          /app/usr/bin/FAHClient --send-command quit || kill $FAH_PID || true
+          wait $FAH_PID || true
+          echo "wrapper done"
+          exit 0
+        resources:
+          requests: {cpu: "2", memory: 1Gi}
+          limits: {cpu: "2", memory: 1Gi}
+        volumeMounts:
+        - name: fah-data
+          mountPath: /config
+      volumes:
+      - name: fah-data
+        persistentVolumeClaim:
+          claimName: fah-data-1

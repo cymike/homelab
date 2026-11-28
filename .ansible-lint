@@ -1,0 +1,6 @@
+# ansible-lint config for this repo. The one long line in the playbook is
+# a download URL inside an error message (ansible/node_exporter.yml:40)
+# that cannot be wrapped without breaking the URL, so the line-length
+# rule is skipped; yamllint still reports long lines as warnings.
+skip_list:
+  - yaml[line-length]

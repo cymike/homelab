@@ -1,0 +1,31 @@
+# pxe-http.service — HTTP file server for PXE boot (kubebase)
+#
+# Serves the iPXE boot script, the Proxmox kernel/initrd, and the full
+# Proxmox ISO over HTTP on the isolated network only (10.11.175.130:8081).
+# Port 8081 is used because HAProxy already listens on 0.0.0.0:8080.
+# Python's built-in http.server is enough — this is a lab file server,
+# not a production web server. Serves /srv/pxe/http.
+#
+# Install: copy to /etc/systemd/system/pxe-http.service, then
+#   systemctl daemon-reload && systemctl enable --now pxe-http.service
+# Test: curl http://10.11.175.130:8081/boot.ipxe  (from kubebase or a node)
+
+[Unit]
+Description=PXE boot HTTP file server (kubebase, isolated net)
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=nobody
+Group=nogroup
+WorkingDirectory=/srv/pxe/http
+ExecStart=/usr/bin/python3 -m http.server 8081 --bind 10.11.175.130
+Restart=always
+RestartSec=5
+# Read-only: serve files, never write.
+ProtectSystem=strict
+ReadWritePaths=/srv/pxe/http
+
+[Install]
+WantedBy=multi-user.target
