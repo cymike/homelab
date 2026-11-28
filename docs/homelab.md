@@ -380,6 +380,25 @@ Grafana + Loki + log shipper, all running as **host systemd services on kubebase
   top-up; reports and stops if a new job fails to start. First run
   ~11:34 PT 2026-11-26 — 1 job was Running then (fah-13), so the
   first top-up is 7 jobs (fah-14…fah-20).
+- **Folding@home — eviction fix + autoscaler improvements — DONE 2026-11-27.**
+  Mike: folding must be fully automated, no further input. The
+  fah-13/15/16/17/19/20 failures were the e1000e hang recurring
+  2026-11-26 ~18:33 PT (4th occurrence; the Monday "0 real fires"
+  verdict is now stale) — kube1/4/5/6 NotReady, TaintManager evicted
+  the pods, backoffLimit 0 failed the Jobs instantly. Fix: 30-min
+  NotReady/Unreachable tolerations + backoffLimit 3 in the template
+  and the autoscaler's clone source; verified with test job fah-test-5
+  (pod deleted at 15,000/500,000 steps, replacement resumed at 8,851
+  and kept folding). fah-test-5 was created for that test, own PVC
+  fah-data-test-5, still Running — no cleanup needed. Autoscaler now
+  also garbage-collects PVCs of Complete / terminal-Failed Jobs
+  (fah-data-1 + fah-data-3 deleted by hand first) and deletes a
+  Running pod with no step progress for 60+ min (Job recreates it on
+  the same PVC); posts only if the same Job stalls twice. New
+  work-server 403s were already auto-handled. One Joplin note
+  ("Folding@home — finalizing full automation") records what "fully
+  automated" means — 3 items resolved, 1 open for Mike: keep the
+  stuck-job chat exception, or go fully silent?
 - **Workbench photo — diagram overlay (chat-only) — 2026-11-26.**
   Mike corrected the hardware IDs in the workbench photo: MacBook Pro
   on TN2 + kubeprox (Dell 7810); 8-bay JBOD + 8-port switch carrying
@@ -459,6 +478,20 @@ Grafana + Loki + log shipper, all running as **host systemd services on kubebase
   execution counts need credentials. Stale local dashboard JSON
   refreshed (11 → 17 panels). Verified live: page + all 6 snapshot
   files HTTP 200, all 7 sections present, privacy greps clean.
+- **Demolab — daily snapshot refresh — DONE 2026-11-27.**
+  Mike: snapshots should be refreshed daily for items with changing
+  data. `demo/refresh-snapshots.sh` + `demo/refresh-snapshots.py`
+  rebuild all seven snapshot sections from live data (Prometheus
+  charts, F@H step progress from pod logs, Kueue, n8n SVG, cluster
+  counts, Loki 24h alert count, Proxmox), plus the Cluster activity
+  paragraph (running jobs + donor WUs/points, via the F@H API) and
+  the `status.json` disk figures. Builds in a staging copy, validates,
+  deploys via `deploy.sh` only on success, verifies live, rolls back
+  on failure; a failed data source leaves that section on its previous
+  content with its old "as of" date. Test-run 2026-11-27 17:02 PT:
+  7/7 sections fresh, 0 warnings, verified live — donor cymike 16 WUs,
+  41,416 points. Daily cron `demolab-snapshots-daily-refresh` 06:30 PT,
+  silent unless the run fails.
 - **Demolab — counter links to changelog detail pages — DONE 2026-11-26.**
   Mike: the top counter should click through to a changelog page per
   grouping. Three new pages generated from CHANGELOG.md:

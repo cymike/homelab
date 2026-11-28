@@ -45,6 +45,31 @@ hardening fixes (H3/M3/M4 — Mike wants to wait until he is physically at
 the machines again, in about a month, before making those changes).
 
 ### Added
+- **Daily demolab snapshot refresh — DONE 2026-11-27.**
+  `demo/refresh-snapshots.sh` + `demo/refresh-snapshots.py`.
+  Rebuilds all seven snapshot sections from live data (five Prometheus
+  charts with recomputed captions, Folding@home step progress from pod
+  logs, Kueue queue state, n8n workflow SVG, cluster node/pod counts,
+  Loki 24h alert count, Proxmox host/VM/storage state), plus the
+  Cluster activity paragraph (running jobs + donor work units/points)
+  and the `status.json` disk figures. Builds in a staging copy and
+  deploys via `deploy.sh` only after validation; a failed data source
+  leaves that section showing its previous content with its old "as
+  of" date. Logs each run to `demo/refresh-snapshots.log`. Skipped,
+  as before: HAProxy (no stats listener) and Postgres/n8n execution
+  counts (no unauthenticated read-only path). Test-run 2026-11-27
+  17:02 PT: 7/7 sections fresh, 0 warnings, verified live. Daily
+  cron `demolab-snapshots-daily-refresh` runs 06:30 PT, silent unless
+  the run fails.
+- **GitHub mirror — constant sync automation — DONE 2026-11-27.**
+  Mike: the public mirror should stay in sync with every repo update,
+  no approval needed. `sync-github-mirror.sh` + `sync-mirror-scrub.py`
+  run hourly (silent unless the run fails): rsync the private repo
+  into the scrubbed scratch copy, re-inject the CI starter files,
+  apply the scrub, verify the scrub grep is empty (abort on any hit —
+  never push unscrubbed), commit only if changed, push to
+  `github.com/cymike/homelab`, and log the run + CI result. First
+  live run pushed the missing initrd (see Fixed) and CI went green.
 - **GitHub mirror — DONE 2026-11-27.**
   The `homelab` repo is now public on GitHub at
   https://github.com/cymike/homelab (177 files, 54 MB) so the code can
@@ -463,6 +488,16 @@ the machines again, in about a month, before making those changes).
   Fixed).
 
 ### Changed
+- **F@H autoscaler — PVC garbage collection + stalled-pod recovery — DONE 2026-11-27.**
+  The hourly fah-autoscaler now deletes the PVCs of Complete /
+  terminal-Failed Jobs (they were accumulating — fah-data-1 and
+  fah-data-3 deleted by hand 2026-11-27 after verifying nothing
+  referenced them) and deletes a Running pod with no step progress
+  for 60+ minutes (the Job recreates it on the same PVC, resuming
+  from checkpoint); it posts in the homelab chat only if the same Job
+  stalls twice. New-work-server 403s were already auto-handled
+  (155.247.164.214 and 158.130.118.25 added Nov 26; the WU still
+  credited) — no change needed there.
 - **Demolab — title pink toned down — DONE 2026-11-27.**
   Mike: the pink in the main header and section titles was a bit
   bright. The header h1 gradient and the h2 titles (plus their
@@ -666,6 +701,28 @@ the machines again, in about a month, before making those changes).
   "private Forgejo URL" 0. Files in the repo under `demo/`.
 
 ### Fixed
+- **F@H jobs Failed on node eviction — root cause found + fixed 2026-11-27.**
+  fah-13/15/16/17/19/20 Failed 2026-11-26 — NOT the wrapper/
+  finish logic. The e1000e NIC hang recurred on kubeprox (~18:33 PT,
+  4th occurrence), kube1/4/5/6 went NotReady ~18:35, and TaintManager
+  evicted their pods; with backoffLimit 0 that meant instant Job
+  failure. Evidence: fah-data-13's client log ends abruptly at
+  18:35:26 PT mid-WU (8%); both prior WUs had credited (WORK_ACK).
+  Fix: 30-min NotReady/Unreachable tolerations + backoffLimit 3 in
+  the job template (fah-test-4.yaml) and the autoscaler's clone source
+  (fah-12.yaml); FAHClient resumes the WU from its 15-min checkpoint
+  on the same PVC. Verified 2026-11-27 with test job fah-test-5: pod
+  deleted at 15,000/500,000 steps, replacement resumed at 8,851 steps
+  and kept folding; Job stayed Running. The watchdog recovered the
+  nodes in ~4 min, but the eviction still cost 6 jobs — the Monday
+  "0 real fires" verdict is now stale.
+- **GitHub mirror — Debian initrd now ships — FIXED 2026-11-27.**
+  The first public push was missing `pxe/debian/initrd.gz` (39 MB):
+  the repo `.gitignore` has a blanket `*.gz` rule and `git add`
+  skipped it, so the public `pxe/debian/` held only `linux`. Added a
+  narrow `!pxe/debian/initrd.gz` exception to `.gitignore`; the sync
+  automation's first run pushed it (40,723,557 bytes) and CI went
+  green. The public repo now tracks all 177 files.
 - **First Folding@home work unit completed and credited — DONE
   2026-11-23.** fah-test-4's 500k-step WU (project 15503, Run 17,
   Clone 71, Gen 1) finished in its 15 h window and the Job Completed;
