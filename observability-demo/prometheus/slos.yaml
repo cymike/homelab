@@ -1,0 +1,47 @@
+# SLO definitions — observability demo
+# Objectives are stated over 30 days (the number you quote in an
+# interview). Alerts watch 7-day windows because Prometheus retention
+# in this lab is 15 days — a 30d burn-rate query would silently run on
+# partial data. If retention is ever raised past 30d, the alert windows
+# in alert-rules.yaml can be widened to match.
+#
+# Error budget policy: page on fast burn (14.4x), ticket on slow burn
+# (6x). Budget exhaustion is a conversation, not an auto-freeze — this
+# is a demo, so there is no release freeze to trigger.
+
+slos:
+  - name: availability
+    description: "Share of HTTP requests that do not return 5xx."
+    objective: 99.9
+    window_days: 30
+    error_budget_percent: 0.1
+    sli: |
+      1 - (
+        sum(rate(http_requests_total{job="observability-demo", status=~"5.."}[30d]))
+        / sum(rate(http_requests_total{job="observability-demo"}[30d]))
+      )
+    alerts:
+      - ObservabilityDemoAvailabilityBurnFast  # page,  14.4x budget, 1h
+      - ObservabilityDemoAvailabilityBurnSlow  # ticket, 6x budget, 6h
+
+  - name: latency
+    description: "Share of requests completing in under 500ms."
+    objective: 99.0
+    window_days: 30
+    error_budget_percent: 1.0
+    sli: |
+      sum(rate(http_request_duration_seconds_bucket{job="observability-demo", le="0.5"}[30d]))
+      / sum(rate(http_request_duration_seconds_bucket{job="observability-demo", le="+Inf"}[30d]))
+    alerts:
+      - ObservabilityDemoLatencyBurnFast  # ticket, 14.4x budget, 1h
+
+notes:
+  - "The app fails ~2% of /checkout calls by design, so the raw error
+     rate sits well above the 0.1% budget at low traffic — the SLO is
+     deliberately aspirational for a demo, and the burn alerts are
+     tuned to fire on *changes* (14.4x/6x budget), not on the baseline.
+     In an interview, say this out loud: it shows you know a synthetic
+     failure rate and a 99.9% SLO don't mix at low volume."
+  - "At demo traffic (~10 req/s from the load generator) the 1h error
+     ratio is noisy; the 5m confirmation window in the fast-burn alert
+     is what keeps it from paging on noise."

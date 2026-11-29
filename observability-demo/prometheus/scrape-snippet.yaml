@@ -1,0 +1,19 @@
+# Prometheus scrape additions for the observability demo.
+# MERGE INTO kueue/prometheus-config.yaml (ConfigMap `prometheus-config`,
+# namespace monitoring) — add these two jobs under `scrape_configs:`,
+# then roll the Prometheus Deployment (it watches the ConfigMap only on
+# restart; `--web.enable-lifecycle` is already on, so a POST to
+# /-/reload works too).
+#
+#   - job_name: observability-demo
+#     static_configs:
+#       - targets: ['observability-demo.observability-demo.svc.cluster.local:8080']
+#   - job_name: otel-collector
+#     static_configs:
+#       - targets: ['otel-collector.monitoring.svc.cluster.local:8889']
+#
+# Also add, at the top level of prometheus.yml:
+#   rule_files:
+#     - /etc/prometheus/rules/*.yaml
+# and mount alert-rules.yaml into the Deployment (see README.md) —
+# without the mount, Prometheus starts fine but loads no rules.

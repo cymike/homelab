@@ -1,0 +1,54 @@
+# OpenTelemetry Collector — ConfigMap for the observability demo.
+# Namespace: monitoring (lives next to Prometheus, same as the rest of
+# the stack). Receives OTLP from the demo app, forwards traces to Loki
+# and exposes its own metrics for Prometheus to scrape.
+#
+# Why traces go to Loki: this lab has no Tempo/Jaeger. Loki 3.7.x
+# accepts OTLP traces on its /otlp endpoint and stores them as logs,
+# so traces are queryable from Grafana's Explore view with the
+# existing Loki datasource (uid: loki-local) — no new backend needed.
+# VERIFY ON CLUSTER: Loki OTLP trace ingestion has not been exercised
+# in this lab yet; if /otlp/v1/traces rejects spans, fall back to the
+# `logging` exporter below and treat traces as debug-only.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector-config
+  namespace: monitoring
+data:
+  config.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+          http:
+            endpoint: 0.0.0.0:4318
+    processors:
+      batch:
+        timeout: 5s
+    exporters:
+      # Traces -> Loki (OTLP ingestion). Loki service is host-networked
+      # on kubebase; in-cluster DNS name below assumes a Loki Service
+      # exists in monitoring — create one or point at the host IP.
+      otlphttp/loki:
+        endpoint: http://loki.monitoring.svc.cluster.local:3100/otlp
+        tls:
+          insecure: true
+      # Collector's own metrics, scraped by Prometheus (:8889).
+      prometheus:
+        endpoint: 0.0.0.0:8889
+      logging:
+        loglevel: info
+        sampling_initial: 5
+        sampling_thereafter: 50
+    service:
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [batch]
+          exporters: [otlphttp/loki, logging]
+        metrics:
+          receivers: [otlp]
+          processors: [batch]
+          exporters: [prometheus]

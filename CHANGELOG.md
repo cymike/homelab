@@ -45,6 +45,16 @@ hardening fixes (H3/M3/M4 — Mike wants to wait until he is physically at
 the machines again, in about a month, before making those changes).
 
 ### Added
+- **Observability demo for interviews — built 2026-11-29, NOT deployed.**
+  `observability-demo/`: tiny instrumented Python service (OTel traces
+  + Prometheus metrics, stdlib HTTP), OTel Collector (OTLP in, Loki +
+  Prometheus out), scrape additions + burn-rate alert rules + SLOs
+  (99.9% availability, 99% < 500ms, 30d objectives on 7d windows —
+  Prometheus retention is 15d), Grafana dashboard, interview
+  walkthrough. App run + verified locally (metrics endpoint live);
+  cluster deploy, Loki OTLP trace ingestion, and `promtool` rule
+  check all still unverified — no cluster access from the build
+  machine. See `observability-demo/README.md` for the known limits.
 - **Daily demolab snapshot refresh — DONE 2026-11-27.**
   `demo/refresh-snapshots.sh` + `demo/refresh-snapshots.py`.
   Rebuilds all seven snapshot sections from live data (five Prometheus

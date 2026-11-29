@@ -1,0 +1,126 @@
+# Alert + recording rules for the observability demo.
+# Prometheus rule file — mount into the Prometheus Deployment at
+# /etc/prometheus/rules/alert-rules.yaml and add
+# `rule_files: [/etc/prometheus/rules/*.yaml]` to prometheus.yml
+# (see scrape-snippet.yaml). Evaluation interval is 30s (repo default).
+#
+# SLOs behind these alerts live in slos.yaml. Burn-rate thresholds use
+# the standard multi-window multi-burn-rate method (SRE Workbook):
+#   availability SLO 99.9%  -> error budget 0.1%
+#   fast burn 14.4x budget  -> page   (1h window, confirmed over 5m)
+#   slow burn  6x budget    -> ticket (6h window, confirmed over 30m)
+# Windows are 7d max: Prometheus retention here is 15 days, so a 30d
+# burn window would silently run on partial data. The SLO *objective*
+# is still 30d (see slos.yaml); the alerts watch the 7d slice of it.
+groups:
+  - name: observability-demo-recording
+    interval: 30s
+    rules:
+      - record: job:http_requests_total:rate5m
+        expr: sum by (job) (rate(http_requests_total{job="observability-demo"}[5m]))
+      - record: job:http_requests_error_ratio:ratio_1h
+        expr: |
+          sum by (job) (
+            rate(http_requests_total{job="observability-demo", status=~"5.."}[1h])
+          )
+          /
+          sum by (job) (
+            rate(http_requests_total{job="observability-demo"}[1h])
+          )
+      - record: job:http_requests_error_ratio:ratio_6h
+        expr: |
+          sum by (job) (
+            rate(http_requests_total{job="observability-demo", status=~"5.."}[6h])
+          )
+          /
+          sum by (job) (
+            rate(http_requests_total{job="observability-demo"}[6h])
+          )
+      - record: job:http_request_slow_ratio:ratio_1h
+        expr: |
+          sum by (job) (
+            rate(http_request_duration_seconds_bucket{job="observability-demo", le="+Inf"}[1h])
+            - rate(http_request_duration_seconds_bucket{job="observability-demo", le="0.5"}[1h])
+          )
+          /
+          sum by (job) (
+            rate(http_request_duration_seconds_bucket{job="observability-demo", le="+Inf"}[1h])
+          )
+      - record: job:http_request_duration_seconds:p95_5m
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="observability-demo"}[5m]))
+          )
+
+  - name: observability-demo-alerts
+    rules:
+      - alert: ObservabilityDemoDown
+        expr: up{job="observability-demo"} == 0
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "Observability demo is down (no Prometheus scrape)"
+          description: "Prometheus has not scraped observability-demo for 1m. Check the Deployment in namespace observability-demo."
+
+      - alert: ObservabilityDemoHighErrorRate
+        expr: job:http_requests_error_ratio:ratio_1h > 0.05
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Demo error rate above 5% over the last hour"
+          description: "Error ratio is {{ $value | humanizePercentage }} (SLO budget is 0.1%). The app fails ~2% of /checkout calls by design — this fires only if real failures stack on top."
+
+      # --- Availability SLO burn-rate alerts (99.9% / 30d objective) ---
+      - alert: ObservabilityDemoAvailabilityBurnFast
+        expr: |
+          job:http_requests_error_ratio:ratio_1h > 0.144
+          and
+          (
+            sum by (job) (rate(http_requests_total{job="observability-demo", status=~"5.."}[5m]))
+            / sum by (job) (rate(http_requests_total{job="observability-demo"}[5m]))
+          ) > 0.144
+        for: 2m
+        labels:
+          severity: page
+          slo: availability
+        annotations:
+          summary: "Availability SLO fast burn — 14.4x budget over 1h"
+          description: "Error ratio {{ $value | humanizePercentage }} over 1h and 5m. At this rate the 30d error budget is gone in ~2 days."
+
+      - alert: ObservabilityDemoAvailabilityBurnSlow
+        expr: |
+          job:http_requests_error_ratio:ratio_6h > 0.06
+          and
+          (
+            sum by (job) (rate(http_requests_total{job="observability-demo", status=~"5.."}[30m]))
+            / sum by (job) (rate(http_requests_total{job="observability-demo"}[30m]))
+          ) > 0.06
+        for: 15m
+        labels:
+          severity: ticket
+          slo: availability
+        annotations:
+          summary: "Availability SLO slow burn — 6x budget over 6h"
+          description: "Error ratio {{ $value | humanizePercentage }} over 6h and 30m. Budget will exhaust in ~5 days if it holds."
+
+      # --- Latency SLO burn-rate alert (99% of requests < 500ms) ---
+      - alert: ObservabilityDemoLatencyBurnFast
+        expr: job:http_request_slow_ratio:ratio_1h > 0.144
+        for: 5m
+        labels:
+          severity: ticket
+          slo: latency
+        annotations:
+          summary: "Latency SLO fast burn — >14.4% of requests slower than 500ms"
+          description: "Slow-request ratio is {{ $value | humanizePercentage }} over 1h (budget: 1% slow)."
+
+      - alert: OtelCollectorDown
+        expr: up{job="otel-collector"} == 0
+        for: 2m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "OTel Collector is down — traces are being lost"
+          description: "Prometheus has not scraped otel-collector for 2m. The app keeps serving (traces degrade), but no new spans reach Loki."

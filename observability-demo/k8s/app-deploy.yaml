@@ -1,0 +1,57 @@
+# Demo app — Deployment + Service, namespace observability-demo.
+# 2 replicas so a pod kill is visible in the dashboard (availability dip,
+# then recovery) without taking the service down. Build the image on a
+# machine with internet, push it to the lab's registry / pre-pull it on
+# a node first — the lab is air-gapped (see repo README / kueue README).
+# Image tag is a placeholder until the first real build: replace
+# `observability-demo:latest` with the tag you actually pushed.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability-demo
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: observability-demo
+  namespace: observability-demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: observability-demo}
+  template:
+    metadata:
+      labels: {app: observability-demo}
+    spec:
+      containers:
+        - name: app
+          image: observability-demo:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-collector.monitoring.svc.cluster.local:4318
+          ports:
+            - containerPort: 8080
+              name: http
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: observability-demo
+  namespace: observability-demo
+spec:
+  selector: {app: observability-demo}
+  ports:
+    - name: http
+      port: 8080
