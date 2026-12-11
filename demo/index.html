@@ -14,9 +14,9 @@
     <h1>Demolab — a K3s homelab</h1>
     <p class="tagline">A public snapshot of a private K3s cluster on a segmented network, complete with monitoring and batch compute (metrics, log aggregation, alerting, and a Kueue job queue).</p>
     <div class="stats" aria-label="Lab build counts from the changelog">
-      <div class="stat"><a href="changelog-bugs.html"><strong>42</strong></a><span>bugs found &amp; fixed</span></div>
-      <div class="stat"><a href="changelog-changes.html"><strong>89</strong></a><span>changes logged</span></div>
-      <div class="stat"><a href="changelog-human.html"><strong>19</strong></a><span>needed a human's call</span></div>
+      <div class="stat"><a href="changelog-bugs.html"><strong>43</strong></a><span>bugs found &amp; fixed</span></div>
+      <div class="stat"><a href="changelog-changes.html"><strong>90</strong></a><span>changes logged</span></div>
+      <div class="stat"><a href="changelog-human.html"><strong>20</strong></a><span>needed a human's call</span></div>
     </div>
   </div>
 </header>
@@ -185,7 +185,7 @@
       <li><strong>Grafana 13.3.0 / Loki 3.7.9 / Alloy 1.21.3</strong> — observability stack on kubebase</li>
       <li><strong>Kueue v0.20.6</strong> — batch-compute queue (<code>batch</code> ClusterQueue / LocalQueue); admits Jobs onto the five batch-eligible workers (kube2 is excluded so batch work can never starve n8n and PostgreSQL)</li>
       <li><strong>Prometheus 3.16.0 / kube-state-metrics 2.20.0</strong> — metrics for the batch-compute platform, scraped into the <em>Batch compute</em> Grafana dashboard</li>
-      <li><strong>Folding@home</strong> — live: 8 jobs (fah-5…fah-12) under the cymike donor identity, all finished their 15-hour windows; traffic via the secondary network + a tinyproxy relay on kubebase, <code>:8888</code>, Folding@home destinations only</li>
+      <li><strong>Folding@home</strong> — live: folding jobs under the cymike donor identity (current fleet: see Cluster activity); traffic via the secondary network + a tinyproxy relay on kubebase, <code>:8888</code>, Folding@home destinations only</li>
     </ul>
 
     <h3>Monitoring pipeline</h3>
@@ -211,40 +211,38 @@
 <!-- BEGIN SNAPSHOT: batch-compute — static approximation; replace with a direct Grafana screenshot later -->
 <section id="snapshots-batch">
   <h2>Batch compute — snapshot</h2>
-  <p>Charts from the live "Batch compute" Grafana dashboard, drawn from Prometheus data for the last 24 hours. Static snapshot as of 2026-11-26 12:11 PT — they do not update on their own.</p>
+  <p>Charts from the live "Batch compute" Grafana dashboard, drawn from Prometheus data for the last 24 hours. Static snapshot as of 2026-12-08 07:26 PT — refreshed daily.</p>
   <img src="snapshots/snapshot-cpu.png" alt="Worker CPU percent by node, last 24 hours" style="width:100%;height:auto;display:block;margin:12px 0;">
-  <p>Worker CPU: the four batch nodes (kube1, kube4, kube5, kube6) jump to ~51% when the folding fleet starts; kube2 and kube3 stay near idle (kube2 runs n8n + Postgres and is excluded from batch; kube3 simply got no jobs this round).</p>
+  <p>Worker CPU: the four batch nodes (kube1, kube4, kube5, kube6) at ~25–50% with the folding fleet running; kube2 at 2% (n8n + Postgres, excluded from batch); kube3 at 1%.</p>
   <img src="snapshots/snapshot-memory.png" alt="Worker memory percent by node, last 24 hours" style="width:100%;height:auto;display:block;margin:12px 0;">
-  <p>Worker memory: kube2 sits near 40% (3&nbsp;GB RAM, n8n + Postgres), kube3 near 26%, the four VM workers at 5–9%.</p>
+  <p>Worker memory: kube2 at 37% (3 GB RAM, n8n + Postgres), kube3 at 22%, the four VM workers at 6–9%.</p>
   <img src="snapshots/snapshot-queue.png" alt="Kueue queue depth and admitted vs finished workloads per hour, last 24 hours" style="width:100%;height:auto;display:block;margin:12px 0;">
-  <p>Queue depth stayed at 0 all day — nothing waited. The old folding fleet finished yesterday around midday; the new fleet was admitted at 11:35 PT today.</p>
+  <p>Queue depth stayed at 0 all day — nothing waited.</p>
   <img src="snapshots/snapshot-fah.png" alt="Folding@home active jobs, running pods, and cumulative completed jobs, last 24 hours" style="width:100%;height:auto;display:block;margin:12px 0;">
-  <p>Folding@home: 8 jobs active and 8 pods Running as of the snapshot; 9 jobs completed in total (fah-test-4 plus fah-5…fah-12).</p>
+  <p>Folding@home: 6 jobs active and 6 pods Running as of the snapshot; 119 jobs completed in total.</p>
   <img src="snapshots/snapshot-latency.png" alt="Kueue admission wait and job duration percentiles, last 24 hours" style="width:100%;height:auto;display:block;margin:12px 0;">
-  <p>Admission wait is fast (p50 ~0.5&nbsp;s, p95 ~1.0–1.4&nbsp;s). Job duration is shown on a log scale: the long jobs are the 15-hour folding windows, the short ones are the benchmark and clock-test jobs.</p>
+  <p>Admission wait is fast (p50 ~0.5 s, p95 ~1.0 s). Job duration is shown on a log scale: the long jobs are the 15-hour folding windows, the short ones are the benchmark and clock-test jobs.</p>
 </section>
 <!-- END SNAPSHOT: batch-compute -->
 
   <section id="activity">
     <h2>Cluster activity — Folding@home</h2>
-    <p>Eight jobs (fah-5…fah-12) folded under the cymike donor identity and finished their 15-hour windows. 3 work units, about 4,000 points (as of 2026-11-25). No jobs running right now.</p>
+    <p>6 jobs (fah-128…fah-133) are folding under the cymike donor identity. 83 work units, about 385,000 points (as of 2026-12-08).</p>
   </section>
 
 <!-- BEGIN SNAPSHOT: fah-progress — static approximation; replace with a direct screenshot later -->
 <section id="snapshots-fah">
   <h2>Folding@home — step progress</h2>
-  <p>Step counts read from each folding pod's log at 2026-11-26 12:13 PT. fah-13 started earlier (~10:20 PT); fah-14…fah-20 started 11:35 PT. Static snapshot — it does not update on its own.</p>
+  <p>Step counts read from each folding pod's log at 2026-12-08 07:26 PT. Static snapshot — refreshed daily.</p>
   <table class="simple">
     <thead><tr><th>Job</th><th>Node</th><th>Work unit</th><th class="num">Steps done</th><th class="num">%</th><th>Progress</th></tr></thead>
     <tbody>
-      <tr><td>fah-13</td><td>kube1</td><td>2,500,000 steps</td><td class="num">1,500,000</td><td class="num">60%</td><td><div class="bar"><div class="fill ok" style="width:60%"></div></div></td></tr>
-      <tr><td>fah-14</td><td>kube4</td><td>2,500,000 steps</td><td class="num">325,000</td><td class="num">13%</td><td><div class="bar"><div class="fill ok" style="width:13%"></div></div></td></tr>
-      <tr><td>fah-15</td><td>kube5</td><td>500,000 steps</td><td class="num">10,000</td><td class="num">2%</td><td><div class="bar"><div class="fill ok" style="width:2%"></div></div></td></tr>
-      <tr><td>fah-16</td><td>kube6</td><td>500,000 steps</td><td class="num">15,000</td><td class="num">3%</td><td><div class="bar"><div class="fill ok" style="width:3%"></div></div></td></tr>
-      <tr><td>fah-17</td><td>kube1</td><td>500,000 steps</td><td class="num">15,000</td><td class="num">3%</td><td><div class="bar"><div class="fill ok" style="width:3%"></div></div></td></tr>
-      <tr><td>fah-18</td><td>kube4</td><td>500,000 steps</td><td class="num">15,000</td><td class="num">3%</td><td><div class="bar"><div class="fill ok" style="width:3%"></div></div></td></tr>
-      <tr><td>fah-19</td><td>kube5</td><td>500,000 steps</td><td class="num">15,000</td><td class="num">3%</td><td><div class="bar"><div class="fill ok" style="width:3%"></div></div></td></tr>
-      <tr><td>fah-20</td><td>kube6</td><td>500,000 steps</td><td class="num">15,000</td><td class="num">3%</td><td><div class="bar"><div class="fill ok" style="width:3%"></div></div></td></tr>
+      <tr><td>fah-128</td><td>kube1</td><td>500,000 steps</td><td class="num">305,000</td><td class="num">61%</td><td><div class="bar"><div class="fill ok" style="width:61%"></div></div></td></tr>
+      <tr><td>fah-129</td><td>kube5</td><td>500,000 steps</td><td class="num">315,000</td><td class="num">63%</td><td><div class="bar"><div class="fill ok" style="width:63%"></div></div></td></tr>
+      <tr><td>fah-130</td><td>kube4</td><td>500,000 steps</td><td class="num">330,000</td><td class="num">66%</td><td><div class="bar"><div class="fill ok" style="width:66%"></div></div></td></tr>
+      <tr><td>fah-131</td><td>kube6</td><td>500,000 steps</td><td class="num">315,000</td><td class="num">63%</td><td><div class="bar"><div class="fill ok" style="width:63%"></div></div></td></tr>
+      <tr><td>fah-132</td><td>kube1</td><td>500,000 steps</td><td class="num">85,000</td><td class="num">17%</td><td><div class="bar"><div class="fill ok" style="width:17%"></div></div></td></tr>
+      <tr><td>fah-133</td><td>kube4</td><td>500,000 steps</td><td class="num">280,000</td><td class="num">56%</td><td><div class="bar"><div class="fill ok" style="width:56%"></div></div></td></tr>
     </tbody>
   </table>
   <p>Step progress lives only in the pod logs — Prometheus does not see it. The two 2,500,000-step work units advance much faster per step than the 500,000-step ones (different projects, different step sizes).</p>
@@ -254,17 +252,17 @@
 <!-- BEGIN SNAPSHOT: kueue — static approximation; replace with a direct screenshot later -->
 <section id="snapshots-kueue">
   <h2>Batch queue — Kueue status</h2>
-  <p>Queue state as of 2026-11-26 12:12 PT. Static snapshot — it does not update on its own.</p>
+  <p>Queue state as of 2026-12-08 07:26 PT. Static snapshot — refreshed daily.</p>
   <table class="simple">
     <tbody>
       <tr><td>ClusterQueue</td><td>batch (BestEffortFIFO)</td></tr>
       <tr><td>Quota</td><td>34 CPU / 46 GiB</td></tr>
       <tr><td>Resource flavor</td><td>cpu-workers — kube1, kube3, kube4, kube5, kube6 (kube2 excluded so batch never starves n8n + Postgres)</td></tr>
       <tr><td>Pending workloads</td><td>0</td></tr>
-      <tr><td>Admitted workloads (now)</td><td>8</td></tr>
-      <tr><td>Admitted workloads (total)</td><td>23</td></tr>
-      <tr><td>Finished workloads (total)</td><td>10</td></tr>
-      <tr><td>Jobs succeeded, batch namespace</td><td>11</td></tr>
+      <tr><td>Admitted workloads (now)</td><td>6</td></tr>
+      <tr><td>Admitted workloads (total)</td><td>137</td></tr>
+      <tr><td>Finished workloads (total)</td><td>126</td></tr>
+      <tr><td>Jobs succeeded, batch namespace</td><td>121</td></tr>
     </tbody>
   </table>
 </section>
@@ -273,7 +271,7 @@
 <!-- BEGIN SNAPSHOT: n8n-workflow — static approximation; replace with a direct screenshot later -->
 <section id="snapshots-n8n">
   <h2>n8n — storage capacity workflow</h2>
-  <p>Static diagram of the live "Storage capacity tracking" workflow (id <code>SMCnSplrEE372Rp1</code>), drawn from the workflow definition. It runs every 5 minutes: three HTTP nodes poll kube1–3 <code>:9100/metrics</code>, the results are tagged per host, a Code node parses filesystem metrics (alert below 10% free), and an If node either formats an alert and posts it to the alert listener or does nothing. Snapshot as of 2026-11-26.</p>
+  <p>Static diagram of the live "Storage capacity tracking" workflow (id <code>SMCnSplrEE372Rp1</code>), drawn from the workflow definition. It runs every 5 minutes: three HTTP nodes poll kube1–3 <code>:9100/metrics</code>, the results are tagged per host, a Code node parses filesystem metrics (alert below 10% free), and an If node either formats an alert and posts it to the alert listener or does nothing. Snapshot as of 2026-12-08 07:26 PT.</p>
   <img src="snapshots/snapshot-n8n-workflow.svg" alt="n8n workflow diagram: schedule trigger, three metric polls, tag nodes, parse, if below threshold then format alert and send to log, else nothing to do" style="width:100%;height:auto;display:block;margin:12px 0;">
 </section>
 <!-- END SNAPSHOT: n8n-workflow -->
@@ -281,45 +279,45 @@
 <!-- BEGIN SNAPSHOT: cluster — static approximation; replace with a direct screenshot later -->
 <section id="snapshots-cluster">
   <h2>Cluster at a glance</h2>
-  <p>Node and pod state as of 2026-11-26 12:12 PT. Static snapshot — it does not update on its own.</p>
+  <p>Node and pod state as of 2026-12-08 07:26 PT. Static snapshot — refreshed daily.</p>
   <table class="simple">
     <thead><tr><th>Node</th><th>Role</th><th>Status</th><th>K3s</th><th>OS</th><th>Age</th></tr></thead>
     <tbody>
-      <tr><td>kubebase</td><td>control-plane</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 26.04.1 LTS</td><td>85d</td></tr>
-      <tr><td>kube1</td><td>worker (VM)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 24.04.5 LTS</td><td>8d</td></tr>
-      <tr><td>kube2</td><td>worker (bare metal)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 26.04.1 LTS</td><td>82d</td></tr>
-      <tr><td>kube3</td><td>worker (bare metal)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 26.04.1 LTS</td><td>82d</td></tr>
-      <tr><td>kube4</td><td>worker (VM)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 24.04.5 LTS</td><td>8d</td></tr>
-      <tr><td>kube5</td><td>worker (VM)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 24.04.5 LTS</td><td>8d</td></tr>
-      <tr><td>kube6</td><td>worker (VM)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 24.04.5 LTS</td><td>8d</td></tr>
+      <tr><td>kubebase</td><td>control-plane</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 26.04.1 LTS</td><td>97d</td></tr>
+      <tr><td>kube1</td><td>worker (VM)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 24.04.5 LTS</td><td>20d</td></tr>
+      <tr><td>kube2</td><td>worker (bare metal)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 26.04.1 LTS</td><td>94d</td></tr>
+      <tr><td>kube3</td><td>worker (bare metal)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 26.04.1 LTS</td><td>94d</td></tr>
+      <tr><td>kube4</td><td>worker (VM)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 24.04.5 LTS</td><td>20d</td></tr>
+      <tr><td>kube5</td><td>worker (VM)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 24.04.5 LTS</td><td>20d</td></tr>
+      <tr><td>kube6</td><td>worker (VM)</td><td>Ready</td><td>v1.36.4+k3s1</td><td>Ubuntu 24.04.5 LTS</td><td>20d</td></tr>
     </tbody>
   </table>
-  <p>37 pods running: batch 19, kube-system 13, monitoring 2, databases 1, n8n 1, kueue-system 1.</p>
+  <p>22 pods running: kube-system 11, batch 6, monitoring 2, databases 1, kueue-system 1, n8n 1.</p>
 </section>
 <!-- END SNAPSHOT: cluster -->
 
 <!-- BEGIN SNAPSHOT: loki — static approximation; replace with a direct screenshot later -->
 <section id="snapshots-loki">
   <h2>Log aggregation — Loki</h2>
-  <p>Static snapshot as of 2026-11-26 12:12 PT. <strong>0 alert lines in the last 24 hours.</strong> The cluster-alert log is empty — no filesystem has dropped below 10% free, so nothing fired. Loki holds no log streams for the last 24 hours (verified via the Loki API). An empty result is the correct result here: the dashboard stays empty until something actually alerts.</p>
+  <p>Static snapshot as of 2026-12-08 07:26 PT. <strong>0 alert lines in the last 24 hours.</strong> The cluster-alert log is empty — no filesystem has dropped below 10% free, so nothing fired. Loki holds no log streams for the last 24 hours (verified via the Loki API). An empty result is the correct result here: the dashboard stays empty until something actually alerts.</p>
 </section>
 <!-- END SNAPSHOT: loki -->
 
 <!-- BEGIN SNAPSHOT: proxmox — static approximation; replace with a direct screenshot later -->
 <section id="snapshots-proxmox">
   <h2>Virtualization — Proxmox</h2>
-  <p>Host and VM state as of 2026-11-26 12:13 PT, from the Proxmox API. Static snapshot — it does not update on its own.</p>
+  <p>Host and VM state as of 2026-12-08 07:26 PT, from the Proxmox API. Static snapshot — refreshed daily.</p>
   <table class="simple">
     <tbody>
-      <tr><td>Host</td><td>kubeprox — Proxmox VE 9.2.2, kernel 7.0.2-6-pve, up 8d 17h</td></tr>
-      <tr><td>Load average</td><td>17.2 / 17.1 / 15.3 (40 threads)</td></tr>
-      <tr><td>Memory</td><td>21.8 GiB used of 67.4 GiB (32%)</td></tr>
+      <tr><td>Host</td><td>kubeprox — Proxmox VE 9.2.2, kernel 7.0.2-6-pve, up 20d 13h</td></tr>
+      <tr><td>Load average</td><td>13.29 / 13.14 / 13.17 (40 threads)</td></tr>
+      <tr><td>Memory</td><td>20.7 GiB used of 67.4 GiB (33%)</td></tr>
       <tr><td>VM 101 — kube1</td><td>running — 16 GiB RAM, 96 GB disk</td></tr>
       <tr><td>VM 104 — kube4</td><td>running — 12 GiB RAM, 76 GB disk</td></tr>
       <tr><td>VM 105 — kube5</td><td>running — 12 GiB RAM, 76 GB disk</td></tr>
       <tr><td>VM 106 — kube6</td><td>running — 12 GiB RAM, 76 GB disk</td></tr>
-      <tr><td>Storage — local</td><td>98 GB, 4.3% used</td></tr>
-      <tr><td>Storage — local-lvm</td><td>354 GB, 8.5% used</td></tr>
+      <tr><td>Storage — local</td><td>98 GB, 4% used</td></tr>
+      <tr><td>Storage — local-lvm</td><td>354 GB, 10% used</td></tr>
       <tr><td>Storage — sdb-thin</td><td>3.9 TB, 0% used</td></tr>
     </tbody>
   </table>
@@ -328,7 +326,7 @@
 
   <section id="disk">
     <h2>Disk status</h2>
-    <p>Snapshot as of <strong>2026-11-23 13:54 PST</strong>. The live Grafana dashboard is LAN-only, so this page shows a snapshot rather than a live embed.</p>
+    <p>Snapshot as of <strong>2026-12-08 07:26 PST</strong>. The live Grafana dashboard is LAN-only, so this page shows a snapshot rather than a live embed.</p>
     <p id="data-source" class="muted">Rendered from the built-in snapshot.</p>
     <table id="disk-table">
       <thead>
