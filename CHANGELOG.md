@@ -45,6 +45,16 @@ hardening fixes (H3/M3/M4 — Mike wants to wait until he is physically at
 the machines again, in about a month, before making those changes).
 
 ### Added
+- **Ten homelab ideas ranked + F@H operator scaffold — 2026-12-13,
+  NOT deployed.** `docs/homelab-ideas-ranked.md` scores the Joplin
+  resume-ideas list against Python/Kubernetes/IaC/observability/CI-CD;
+  winner is the Python F@H operator (ties Argo CD and CI gates at 17,
+  wins on maxing both Python and Kubernetes). `fah-operator/`: stdlib-only
+  Python controller preserving the bash autoscaler's behaviour (target 8,
+  act below floor 4), pure unit-tested `plan()` (7 tests passing),
+  dry-run CLI against a fake fleet state, starter CronJob manifest.
+  Cluster deploy, image, and RBAC still to do — see
+  `fah-operator/README.md`.
 - **Observability demo for interviews — built 2026-11-29, NOT deployed.**
   `observability-demo/`: tiny instrumented Python service (OTel traces
   + Prometheus metrics, stdlib HTTP), OTel Collector (OTLP in, Loki +
