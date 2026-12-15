@@ -642,6 +642,26 @@ Grafana + Loki + log shipper, all running as **host systemd services on kubebase
   plan is the Joplin note "AWS VPC + EC2 — project plan" (Joplin
   only, no repo file). Next: Mike picks the AWS auth route, then
   billing + budget alarms before any apply.
+- **Autostart reboot test — Phase 1 PASS, Phase 2 FAILED —
+  2026-12-15 ~03:00 PT.** Mike's directive was to test the
+  2026-12-14 autostart changes in a slow window. Pre-state 7/7
+  Ready, F@H 5 Running, e1000e hang count 245. Phase 1 (kubeprox):
+  rebooted 03:00:17, back 03:08:52; all 4 VMs autostarted unaided
+  in order (kube1 immediate, kube4 03:09:34, kube5 03:10:08, kube6
+  03:10:42); 7/7 nodes Ready 03:14:42; F@H back to 5 Running by
+  ~03:18; hang count 0 since boot, no watchdog reset needed — VM
+  autostart is reboot-proven. Phase 2 (kubebase): rebooted
+  03:18:21 and never answered SSH again (32 polls over ~21 min,
+  still unreachable when rechecked ~03:40). The HAProxy
+  boot-enable is therefore still unverified, and the control plane
+  is unreachable pending Mike checking the kubebase VM state in
+  the TN2 GUI (kubebase is a TrueNAS VM on TN2; TN2's own state is
+  unconfirmed). Cause unknown. Do not re-run the test without
+  Mike's go-ahead. (Mike had confirmed 2026-12-14 evening that
+  kubebase start-on-boot is checked in the TN2 GUI and TN2 apps
+  autostart by default; BIOS AC-power-recovery on
+  kubeprox/kube2/kube3 still needs a physical check, not before
+  2026-12-26.)
 
 ## Grafana "Batch compute" dashboard — done 2026-11-17
 

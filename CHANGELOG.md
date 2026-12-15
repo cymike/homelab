@@ -547,12 +547,25 @@ the machines again, in about a month, before making those changes).
   (enabled=disabled, active=active) — the n8n access path on :8080
   would not have survived a kubebase reboot. Fixed with
   `sudo systemctl enable haproxy`; verified enabled+active and
-  http://10.0.0.206:8080/ returns 200. The next reboot or power
-  blip now brings the cluster, folding, and n8n access back without
-  a human. Not reboot-tested — Mike did not ask for a test reboot.
-  Three gaps cannot be verified or fixed remotely and stay open
-  (see Known issues): kubebase's VM autostart flag on TN2, BIOS
-  AC-power-recovery on kubeprox + kube2/kube3, TN2 app autostart.
+  http://10.0.0.206:8080/ returns 200. Mike confirmed 2026-12-14
+  evening that kubebase's start-on-boot is checked in the TN2 GUI
+  and TN2 apps autostart by default, closing two of the three
+  remote-unfixable gaps; the remaining one is BIOS
+  AC-power-recovery on kubeprox + kube2/kube3 (physical check, no
+  IPMI; Mike cannot check until at least 2026-12-26).
+  **Reboot test 2026-12-15 ~03:00 PT (Mike's directive: test in a
+  slow window) — Phase 1 PASS, Phase 2 FAILED.** Pre-state 7/7
+  Ready, F@H 5 Running, e1000e hang count 245. Phase 1: kubeprox
+  rebooted 03:00:17, back 03:08:52; all 4 VMs autostarted unaided
+  in order (kube1 immediate, kube4 03:09:34, kube5 03:10:08, kube6
+  03:10:42); 7/7 nodes Ready 03:14:42; F@H back to 5 Running by
+  ~03:18; hang count 0 since boot, no watchdog reset needed — VM
+  autostart is reboot-proven. Phase 2: kubebase rebooted 03:18:21
+  and never answered SSH again (32 polls over ~21 min, still
+  unreachable when rechecked ~03:40), so the HAProxy boot-enable
+  is still unverified and the control plane is unreachable pending
+  Mike checking the kubebase VM state in the TN2 GUI (see Known
+  issues).
   Mike's directive (2026-12-14): everything fully automated on the
   software side; no new hardware or hardware changes until after he
   has an income again — the Broadcom NIC move and GPU sourcing are
@@ -1131,6 +1144,19 @@ the machines again, in about a month, before making those changes).
     reachable from the LAN by default.
 
 ### Known issues (open — not yet fixed)
+- **kubebase did not return after reboot — 2026-12-15, cause
+  unknown.** During the autostart reboot test, kubebase was
+  rebooted at 03:18:21 PT and never answered SSH again (32 polls
+  over ~21 min; still unreachable when rechecked ~03:40). Phase 1
+  of the same test passed cleanly (kubeprox back 03:08:52, all 4
+  VMs autostarted unaided in order, 7/7 nodes Ready 03:14:42, F@H
+  back to 5 Running, e1000e hang count 0 since boot). kubebase is
+  a TrueNAS VM on TN2 and TN2's own state is unconfirmed; the
+  HAProxy boot-enable from the 2026-12-14 audit is therefore still
+  unverified. Next step: Mike checks the kubebase VM state in the
+  TN2 GUI (running, stopped, or stuck at boot) and starts or
+  restarts it there if needed. Do not re-run the reboot test
+  without Mike's go-ahead.
 - **Autostart gaps that need hands or the TrueNAS UI** (2026-12-14,
   from the autostart audit). The software side is now fully
   automated (see Changed), but three things cannot be verified or
@@ -1144,7 +1170,11 @@ the machines again, in about a month, before making those changes).
   — unverifiable without API, not cluster-critical. Mike's
   directive (2026-12-14): no new hardware or hardware changes
   until after he has an income again, so these wait; software
-  automation continues.
+  automation continues. Update 2026-12-14 evening: Mike confirmed
+  kubebase start-on-boot is checked in the TN2 GUI and TN2 apps
+  autostart by default — gaps (1) and (3) closed; the BIOS check
+  cannot happen until at least 2026-12-26. The 2026-12-15 reboot
+  test then failed on kubebase itself — see the entry above.
 - **Tinyproxy filter is a bare-IP whitelist** (2026-11-17). F@H
   rotates work servers; a future assignment to a NEW bare-IP work
   server will be refused (HTTP 403) until that IP is added to
