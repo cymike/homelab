@@ -45,6 +45,19 @@ hardening fixes (H3/M3/M4 — Mike wants to wait until he is physically at
 the machines again, in about a month, before making those changes).
 
 ### Added
+- **AWS start — account created, S3 + CloudFront module built and
+  tested locally — DONE 2026-12-14 (local-only, NOT applied).**
+  Mike created an AWS account (region us-east-2) and chose the
+  S3 + CloudFront static site as the first project over VPC + EC2
+  (lower cost); the VPC + EC2 plan is written up as the Joplin
+  note "AWS VPC + EC2 — project plan" for later. Terraform
+  v1.17.3 installed locally, pinned and SHA256-verified (no piped
+  installer); the existing `terraform/vpc-demo/` module validated
+  clean under it. New `terraform/s3-cloudfront-site/` module:
+  private S3 bucket, CloudFront with Origin Access Control (OAC),
+  mock-provider tests 4/4 passing. Not yet applied — awaiting
+  Mike's pick of the AWS auth route, with billing + budget alarms
+  set up before any apply.
 - **Ten homelab ideas ranked + F@H operator scaffold — 2026-12-13,
   NOT deployed.** `docs/homelab-ideas-ranked.md` scores the Joplin
   resume-ideas list against Python/Kubernetes/IaC/observability/CI-CD;

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Homelab static site — S3 + CloudFront</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 3rem auto; max-width: 42rem; padding: 0 1rem; line-height: 1.6; }
+    code { background: #f0f0f0; padding: 0.1em 0.35em; border-radius: 0.25em; }
+  </style>
+</head>
+<body>
+  <h1>It works.</h1>
+  <p>
+    This page is served by Amazon CloudFront from a private S3 bucket.
+    The bucket blocks all public access; CloudFront is its only reader,
+    authenticated with Origin Access Control (SigV4-signed requests).
+  </p>
+  <p>
+    Everything — bucket, distribution, bucket policy, and this file —
+    is managed by Terraform. See the module README for the architecture,
+    cost estimate, and teardown steps.
+  </p>
+  <p>Try a missing page to see the custom error response: <a href="/no-such-page">/no-such-page</a></p>
+</body>
+</html>

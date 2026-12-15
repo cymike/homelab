@@ -631,6 +631,18 @@ Grafana + Loki + log shipper, all running as **host systemd services on kubebase
   until after he has an income again, so these wait; software
   automation continues.
 
+- **AWS start — account created, S3 + CloudFront chosen, module
+  built/tested locally — 2026-12-14.** Mike created an AWS account
+  (region us-east-2) and chose the S3 + CloudFront static site as
+  the first project over VPC + EC2 (lower cost). Terraform v1.17.3
+  installed locally (pinned, SHA256-verified); `terraform/vpc-demo/`
+  validated clean; new `terraform/s3-cloudfront-site/` module
+  (private bucket, CloudFront + OAC, mock-provider tests 4/4
+  passing) built and tested locally, NOT applied. The VPC + EC2
+  plan is the Joplin note "AWS VPC + EC2 — project plan" (Joplin
+  only, no repo file). Next: Mike picks the AWS auth route, then
+  billing + budget alarms before any apply.
+
 ## Grafana "Batch compute" dashboard — done 2026-11-17
 
 Prometheus is now wired into Grafana, and the Kueue "Batch compute"
