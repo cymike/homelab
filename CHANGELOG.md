@@ -560,12 +560,13 @@ the machines again, in about a month, before making those changes).
   in order (kube1 immediate, kube4 03:09:34, kube5 03:10:08, kube6
   03:10:42); 7/7 nodes Ready 03:14:42; F@H back to 5 Running by
   ~03:18; hang count 0 since boot, no watchdog reset needed — VM
-  autostart is reboot-proven. Phase 2: kubebase rebooted 03:18:21
-  and never answered SSH again (32 polls over ~21 min, still
-  unreachable when rechecked ~03:40), so the HAProxy boot-enable
-  is still unverified and the control plane is unreachable pending
-  Mike checking the kubebase VM state in the TN2 GUI (see Known
-  issues).
+  autostart is reboot-proven. Phase 2: kubebase's reboot wedged
+  in shutdown (QXL console driver; see Known issues) and the
+  control plane was unreachable until Mike force-reset the VM
+  ~14:45 PT. On that boot HAProxy came up unaided and
+  http://10.0.0.206:8080/ returned 200 — the HAProxy boot-enable
+  is now proven too. Full service stack verified enabled+active
+  after recovery.
   Mike's directive (2026-12-14): everything fully automated on the
   software side; no new hardware or hardware changes until after he
   has an income again — the Broadcom NIC move and GPU sourcing are
@@ -1144,19 +1145,30 @@ the machines again, in about a month, before making those changes).
     reachable from the LAN by default.
 
 ### Known issues (open — not yet fixed)
-- **kubebase did not return after reboot — 2026-12-15, cause
-  unknown.** During the autostart reboot test, kubebase was
-  rebooted at 03:18:21 PT and never answered SSH again (32 polls
-  over ~21 min; still unreachable when rechecked ~03:40). Phase 1
-  of the same test passed cleanly (kubeprox back 03:08:52, all 4
-  VMs autostarted unaided in order, 7/7 nodes Ready 03:14:42, F@H
-  back to 5 Running, e1000e hang count 0 since boot). kubebase is
-  a TrueNAS VM on TN2 and TN2's own state is unconfirmed; the
-  HAProxy boot-enable from the 2026-12-14 audit is therefore still
-  unverified. Next step: Mike checks the kubebase VM state in the
-  TN2 GUI (running, stopped, or stuck at boot) and starts or
-  restarts it there if needed. Do not re-run the reboot test
-  without Mike's go-ahead.
+- **kubebase shutdown wedged by QXL console driver — 2026-12-15,
+  root cause proven, fix not yet applied.** During the autostart
+  reboot test, `systemctl reboot` at 03:18:23 PT never completed:
+  the guest did not reboot at all (one journal boot ID runs
+  2026-09-07 to the force-reset). Shutdown stopped sshd,
+  tailscaled, k3s, HAProxy, DHCP and getty within seconds, then
+  systemd PID 1 blocked writing status to the console
+  (fbcon → drm_modeset_lock) on a mutex held by a kworker stuck
+  in qxl_fence_wait inside drm_fb_helper_damage_work — kernel
+  hung-task trace 03:22:23 PT, blocked since ~03:20. The QXL
+  paravirtual GPU (64M VRAM) has logged "[TTM] Buffer eviction
+  failed" chronically since 2026-09-11. Kernel, Loki and Grafana
+  stayed alive all day; the console frame froze at the login
+  prompt. Mike found it hung at the login prompt ~14:50 PT,
+  force-reset the VM, and it recovered cleanly: 7/7 nodes Ready,
+  F@H 5 Running, HAProxy :8080 returned 200 unaided (boot-enable
+  proven), DHCP check OK, backup-mail check OK, Joplin API
+  answering, demolab snapshots refreshed. n8n/Postgres pods rode
+  through (28d age, 0 restarts). Prevention options (software
+  only, Mike's pick, then a slow-window reboot test): blacklist
+  the qxl driver so the console uses simpledrm, raise QXL VRAM
+  in the TN2 VM config, or set systemd ShowStatus=no. Until one
+  is applied, any kubebase reboot/shutdown can wedge the same
+  way. Do not re-run the reboot test without Mike's go-ahead.
 - **Autostart gaps that need hands or the TrueNAS UI** (2026-12-14,
   from the autostart audit). The software side is now fully
   automated (see Changed), but three things cannot be verified or

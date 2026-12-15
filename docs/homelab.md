@@ -662,6 +662,25 @@ Grafana + Loki + log shipper, all running as **host systemd services on kubebase
   autostart by default; BIOS AC-power-recovery on
   kubeprox/kube2/kube3 still needs a physical check, not before
   2026-12-26.)
+- **kubebase recovered + RCA — QXL console driver wedged shutdown
+  — 2026-12-15 ~14:45 PT.** Mike found the VM hung at the login
+  prompt and force-reset it; it recovered cleanly (7/7 Ready,
+  F@H 5, HAProxy :8080 200 unaided — boot-enable proven; full
+  service stack enabled+active; DHCP + backup-mail checks OK;
+  Joplin API answering; demolab snapshots refreshed). RCA from
+  the journal: the 03:18 reboot never restarted the guest (one
+  boot ID 2026-09-07 → force-reset). Shutdown stopped sshd,
+  tailscaled, k3s, HAProxy, DHCP, getty, then PID 1 blocked
+  writing to the console (fbcon → drm_modeset_lock) on a mutex
+  held by a kworker stuck in qxl_fence_wait
+  (drm_fb_helper_damage_work); hung-task trace 03:22:23 PT.
+  QXL (64M VRAM) has logged TTM buffer-eviction failures since
+  2026-09-11. Kernel/Loki/Grafana lived all day; console frame
+  froze at the login prompt. Fix not yet applied — options:
+  blacklist qxl (console on simpledrm), raise QXL VRAM in TN2
+  VM config, or systemd ShowStatus=no; Mike's pick, then
+  slow-window reboot test. Until then any kubebase
+  reboot/shutdown can wedge the same way.
 
 ## Grafana "Batch compute" dashboard — done 2026-11-17
 
