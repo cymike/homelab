@@ -574,6 +574,62 @@ Grafana + Loki + log shipper, all running as **host systemd services on kubebase
   no `onboot` line on any of them (Proxmox default is off), so after
   any kubeprox reboot the VMs must be started by hand (`qm start 101
   104 105 106`). Setting `onboot: 1` is a Mike decision — not changed.
+- **Autostart audit — kubeprox VM autostart + HAProxy boot-enable —
+  DONE 2026-12-14.** Mike's pick (and the PCI reset stays on hold
+  while the cluster is stable). The 4 K3s VMs now autostart on
+  kubeprox boot: `onboot: 1` on all four, staggered
+  `startup: order=1..4,up=30` (kube1/101 first, then kube4/104,
+  kube5/105, kube6/106 — 30 s apart). Set via the secondary net
+  (`qm set <vmid> --onboot 1 --startup order=N,up=30`), verified
+  with `qm config` on each VMID: all four show `onboot: 1` and
+  `startup: order=N,up=30`. Background: on the 2026-12-11 kubeprox
+  reboot the VMs did NOT autostart (no `onboot` line on any of
+  them — see the hang #5 Fixed entry) and were started by hand.
+  Mike then asked for a full autostart audit; verified live:
+  kubebase services k3s, grafana, loki, alloy, alert-listener,
+  tinyproxy, isc-dhcp-server, dnsmasq-pxe, pxe-http, apt-cacher-ng,
+  chrony, joplin-api all enabled+active; ssh socket-activated
+  (ssh.socket enabled+active); root midnight backup cron present.
+  kubeprox: e1000e-watchdog.timer, chrony, ssh, pve-cluster,
+  pvedaemon all enabled+active. All 6 workers: k3s-agent +
+  node_exporter enabled+active; time sync enabled (timesyncd on
+  the 4 VMs, chrony on kube2/kube3). K3s workloads self-heal
+  (Deployments), F@H resumes via the hourly autoscaler, and the
+  demolab/mirror/mailbox/DHCP checks are crons. One gap found and
+  fixed: HAProxy on kubebase was running but NOT enabled at boot
+  (enabled=disabled, active=active) — the n8n access path on :8080
+  would not have survived a kubebase reboot. Fixed with
+  `sudo systemctl enable haproxy`; verified enabled+active and
+  http://10.0.0.206:8080/ returns 200. The next reboot or power
+  blip now brings the cluster, folding, and n8n access back without
+  a human. Not reboot-tested — Mike did not ask for a test reboot.
+  Three gaps cannot be verified or fixed remotely and stay open
+  (see Known issues): kubebase's VM autostart flag on TN2, BIOS
+  AC-power-recovery on kubeprox + kube2/kube3, TN2 app autostart.
+  Mike's directive (2026-12-14): everything fully automated on the
+  software side; no new hardware or hardware changes until after he
+  has an income again — the Broadcom NIC move and GPU sourcing are
+  parked until then, software automation continues. Watchdog note:
+  since the 2026-12-11 recovery the e1000e hang recurred 3 more
+  times and the watchdog cleared each one (resets 2026-12-13
+  01:35:56 count 205, 2026-12-13 12:33:41 count 244, 2026-12-14
+  03:35:43 count 245), cluster 7/7 Ready through all of them — the
+  watchdog is holding again for these shorter recurrences;
+  Broadcom NIC move remains the fallback if a hang stops clearing.
+- **Autostart gaps that need hands or the TrueNAS UI** (2026-12-14,
+  from the autostart audit). The software side is now fully
+  automated (see Changed), but three things cannot be verified or
+  fixed remotely: (1) kubebase's VM autostart flag on TN2 — no
+  TrueNAS API access for Salinas, needs a one-time check/toggle in
+  the TrueNAS UI; if TN2 reboots and kubebase does not autostart,
+  the control plane stays down until started by hand. (2) BIOS
+  AC-power-recovery setting on kubeprox + kube2/kube3 — no IPMI,
+  needs a physical BIOS check; after a power outage the baremetal
+  boxes may stay off. (3) TN2 app autostart (forgejo, linkwarden)
+  — unverifiable without API, not cluster-critical. Mike's
+  directive (2026-12-14): no new hardware or hardware changes
+  until after he has an income again, so these wait; software
+  automation continues.
 
 ## Grafana "Batch compute" dashboard — done 2026-11-17
 
