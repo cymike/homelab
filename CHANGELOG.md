@@ -1155,31 +1155,22 @@ the machines again, in about a month, before making those changes).
     inert (no internet on the isolated side); Node Exporter :9100 not
     reachable from the LAN by default.
 
+### Fixed
+- **kubebase QXL shutdown wedge — FIXED and reboot-proven
+  2026-12-19.** Mike picked blacklist qxl + reboot test.
+  `/etc/modprobe.d/blacklist-qxl.conf` (blacklist + install
+  /bin/true) applied and initramfs rebuilt; console now runs on
+  built-in simpledrm (EFI framebuffer). The first shutdown still
+  had the live qxl module loaded (unload attempt hung, refcount
+  -1) and wedged again, so Mike force-reset the VM in TN2; it
+  came back qxl-free, 7/7 Ready. Clean-reboot test immediately
+  after: normal `systemctl reboot` ~15:11 PT completed unaided —
+  SSH answering by 15:14 PT (up 2 min), no qxl module, k3s /
+  HAProxy / DHCP / Tailscale all active, 7/7 nodes Ready by
+  15:15 PT. Root cause was the Dec 15 qxl_fence_wait console
+  wedge (see git history for the Known-issues entry).
+
 ### Known issues (open — not yet fixed)
-- **kubebase shutdown wedged by QXL console driver — 2026-12-15,
-  root cause proven, fix not yet applied.** During the autostart
-  reboot test, `systemctl reboot` at 03:18:23 PT never completed:
-  the guest did not reboot at all (one journal boot ID runs
-  2026-09-07 to the force-reset). Shutdown stopped sshd,
-  tailscaled, k3s, HAProxy, DHCP and getty within seconds, then
-  systemd PID 1 blocked writing status to the console
-  (fbcon → drm_modeset_lock) on a mutex held by a kworker stuck
-  in qxl_fence_wait inside drm_fb_helper_damage_work — kernel
-  hung-task trace 03:22:23 PT, blocked since ~03:20. The QXL
-  paravirtual GPU (64M VRAM) has logged "[TTM] Buffer eviction
-  failed" chronically since 2026-09-11. Kernel, Loki and Grafana
-  stayed alive all day; the console frame froze at the login
-  prompt. Mike found it hung at the login prompt ~14:50 PT,
-  force-reset the VM, and it recovered cleanly: 7/7 nodes Ready,
-  F@H 5 Running, HAProxy :8080 returned 200 unaided (boot-enable
-  proven), DHCP check OK, backup-mail check OK, Joplin API
-  answering, demolab snapshots refreshed. n8n/Postgres pods rode
-  through (28d age, 0 restarts). Prevention options (software
-  only, Mike's pick, then a slow-window reboot test): blacklist
-  the qxl driver so the console uses simpledrm, raise QXL VRAM
-  in the TN2 VM config, or set systemd ShowStatus=no. Until one
-  is applied, any kubebase reboot/shutdown can wedge the same
-  way. Do not re-run the reboot test without Mike's go-ahead.
 - **Autostart gaps that need hands or the TrueNAS UI** (2026-12-14,
   from the autostart audit). The software side is now fully
   automated (see Changed), but three things cannot be verified or
