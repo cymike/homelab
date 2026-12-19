@@ -45,6 +45,17 @@ hardening fixes (H3/M3/M4 — Mike wants to wait until he is physically at
 the machines again, in about a month, before making those changes).
 
 ### Added
+- **AWS S3 + CloudFront site APPLIED and live — 2026-12-19.**
+  Mike approved the Dec 14 plan; re-plan matched exactly (9 to add,
+  0 change, 0 destroy) and `terraform apply` completed: 9 added.
+  Private origin bucket in us-east-2 (all four public-access blocks
+  on, versioning + SSE-S3), CloudFront distribution with OAC as the
+  bucket's only reader, index/error pages uploaded. Verified live:
+  distribution status Deployed, site URL
+  https://d2so0xqqcegxgb.cloudfront.net/ returns HTTP 200, direct
+  S3 object URL returns 403. Remote state in the bootstrapped S3
+  backend with DynamoDB locking. SNS homelab-alerts subscription
+  confirm click still Mike's step.
 - **AWS start — account created, S3 + CloudFront module built and
   tested locally — DONE 2026-12-14 (local-only, NOT applied).**
   Mike created an AWS account (region us-east-2) and chose the
