@@ -23,3 +23,9 @@ Mike is collecting tweaks for the demolab page and will list them all after ever
 - kube-state-metrics is already named on the page (Architecture section) — no change needed there.
 - No live embeds, no internal URLs, no screenshots with hostnames or IPs — same static-text approach as the rest of the page.
 - Status: **DONE 2026-11-23** — line added to the Batch compute paragraph naming the six F@H panels; deployed, verified live. (Disk snapshot also refreshed the same day: 2026-11-23 13:54 PST.)
+
+## 3. Corporate landing + observability demo (2026-12-21, Mike's instruction)
+- Status: **DONE 2026-12-21** — demolab.adhdsystems.com root is now a clean corporate landing page (HR/recruiter-friendly) with short descriptors and buttons to the two demos. Original demolab page moved unchanged to `homelab.html`; new observability demo page at `observability.html` (OTel service/collector/loadgen, SLOs, burn-rate alerts, interactive reproduction of the seven Grafana panels with representative in-browser traffic — live cluster stays private, labeled as such on the page).
+- Plumbing updated so the daily refresh doesn't clobber the landing: `refresh-snapshots.py` now rewrites snapshot sections in `homelab.html`, `refresh-snapshots.sh` verifies `homelab.html` + root + `observability.html`, `deploy.sh` ships all three pages, changelog back-links point to `homelab.html`.
+- Verified live: root, homelab.html, observability.html, changelog, status.json, snapshot PNG all HTTP 200.
+- Mike said "we can tweak it more from there" — further tweaks await his list.

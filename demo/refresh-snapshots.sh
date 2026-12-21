@@ -58,13 +58,17 @@ rollback() {
   fail "live verification failed ($1); rolled back to previous version"
 }
 
-PAGE_CODE="$(curl -s -o /tmp/demolab-page.html -w '%{http_code}' -m 30 https://demolab.adhdsystems.com/)"
+PAGE_CODE="$(curl -s -o /tmp/demolab-page.html -w '%{http_code}' -m 30 https://demolab.adhdsystems.com/homelab.html)"
 [ "$PAGE_CODE" = "200" ] || rollback "page HTTP $PAGE_CODE"
 grep -q "$TODAY" /tmp/demolab-page.html || rollback "today's date not in live page"
 STATUS="$(curl -s -m 30 https://demolab.adhdsystems.com/status.json)"
 echo "$STATUS" | grep -q "\"snapshotLabel\":\"$TODAY" || rollback "status.json not fresh"
 PNG_CODE="$(curl -s -o /dev/null -w '%{http_code}' -m 30 https://demolab.adhdsystems.com/snapshots/snapshot-cpu.png)"
 [ "$PNG_CODE" = "200" ] || rollback "snapshot-cpu.png HTTP $PNG_CODE"
+for PAGE in "" observability.html; do
+  CODE="$(curl -s -o /dev/null -w '%{http_code}' -m 30 "https://demolab.adhdsystems.com/$PAGE")"
+  [ "$CODE" = "200" ] || rollback "page /$PAGE HTTP $CODE"
+done
 
 log "live verification passed (page 200, snapshot $TODAY, status.json fresh, chart 200)"
 log "=== refresh run finished OK ==="

@@ -17,7 +17,7 @@
 
 <header>
   <div class="wrap">
-    <p class="back"><a href="index.html">&larr; Back to Demolab</a></p>
+    <p class="back"><a href="homelab.html">&larr; Back to Demolab</a></p>
     <h1>Needed a human's call — 30</h1>
     <p class="tagline">Changelog entries that name Mike — the places where a decision, an answer, or hands-on help from a human was needed before the work could go ahead.</p>
     <p class="muted">Counts from the lab changelog (CHANGELOG.md, version 0.2.0-alpha). Human's call = entries (Added, Changed, Fixed, Security) whose text names Mike.</p>
@@ -147,7 +147,7 @@
 <p><strong>n8n owner login lost; &quot;Forgot password&quot; could not work</strong> (2026-11-16). Root cause: the owner password was never recorded (it is hashed in Postgres and cannot be read back), and SMTP was never configured (<code>smtpSetup: false</code> in <code>/rest/settings</code>), so the email reset flow could never have worked. Fix: ran <code>n8n user-management:reset</code> via crictl inside the pod; Mike created a new owner account (user id <code>c96625f3-4cd1-4a83-8d9a-66e12e5b9d0b</code>, email <code>[owner email]</code>). Verified: <code>/rest/settings</code> shows <code>showSetupOnFirstLoad: true</code>.</p>
 </div>
 </section>
-  <p class="muted"><a href="index.html">&larr; Back to Demolab</a></p>
+  <p class="muted"><a href="homelab.html">&larr; Back to Demolab</a></p>
 </main>
 
 </body>

@@ -9,7 +9,7 @@ the result, and only then swaps staging back and deploys.
 What it refreshes (daily, unattended):
   - snapshots/snapshot-{cpu,memory,queue,fah,latency}.png — 5 charts drawn
     from Prometheus range queries (last 24 h), same style as the originals.
-  - The 7 snapshot sections in index.html (batch-compute, fah-progress,
+  - The 7 snapshot sections in homelab.html (batch-compute, fah-progress,
     kueue, n8n-workflow, cluster, loki, proxmox) between their BEGIN/END
     SNAPSHOT markers, with fresh figures and a fresh "as of" timestamp.
   - The Cluster activity paragraph (current folding fleet + donor totals
@@ -868,7 +868,7 @@ def main():
     start_dt = datetime.fromtimestamp(start_ts, tz=PT)
     end_dt = datetime.fromtimestamp(end_ts, tz=PT)
     log(f"refresh started for {ts_label} PT")
-    page_path = os.path.join(staging, "index.html")
+    page_path = os.path.join(staging, "homelab.html")
     page = open(page_path, encoding="utf-8").read()
 
     warnings = []
@@ -1300,7 +1300,7 @@ def validate_staging(staging, refreshed, ts_label):
     for n in wf["nodes"]:
         if n["name"] not in text and n["name"].split()[0] not in text:
             raise RuntimeError(f"n8n svg missing node {n['name']!r}")
-    page = open(os.path.join(staging, "index.html"), encoding="utf-8").read()
+    page = open(os.path.join(staging, "homelab.html"), encoding="utf-8").read()
     section_ids = {"batch-compute": "snapshots-batch",
                    "fah-progress": "snapshots-fah",
                    "kueue": "snapshots-kueue",
@@ -1310,9 +1310,9 @@ def validate_staging(staging, refreshed, ts_label):
                    "proxmox": "snapshots-proxmox"}
     for key in SECTION_KEYS:
         if f'id="{section_ids[key]}"' not in page:
-            raise RuntimeError(f"index.html missing section {key}")
+            raise RuntimeError(f"homelab.html missing section {key}")
         if f"BEGIN SNAPSHOT: {key}" not in page:
-            raise RuntimeError(f"index.html missing BEGIN marker {key}")
+            raise RuntimeError(f"homelab.html missing BEGIN marker {key}")
     for key in refreshed:
         m = re.search(
             r"<!-- BEGIN SNAPSHOT: " + re.escape(key) + r"[^>]*-->(.*?)"
@@ -1322,10 +1322,10 @@ def validate_staging(staging, refreshed, ts_label):
             raise RuntimeError(f"refreshed section {key} lacks today's "
                                "timestamp")
     if len(refreshed) == len(SECTION_KEYS) and "2026-11-26" in page:
-        raise RuntimeError("index.html still contains a 2026-11-26 date")
+        raise RuntimeError("homelab.html still contains a 2026-11-26 date")
     low = page.lower()
     if "salinas" in low or "code.example.invalid" in low:
-        raise RuntimeError("index.html failed the privacy check")
+        raise RuntimeError("homelab.html failed the privacy check")
     sj = json.load(open(os.path.join(staging, "status.json")))
     hosts = [f["host"] for f in sj["filesystems"]]
     if hosts != NODES:

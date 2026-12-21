@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Observability Demo — OpenTelemetry, Prometheus, SLOs | Demolab</title>
+<meta name="description" content="An OpenTelemetry observability demo: an instrumented service, OTel Collector, Prometheus metrics, Loki traces, SLO burn-rate alerts, and a seven-panel Grafana dashboard.">
+<style>
+  :root{--navy:#12263a;--blue:#1769aa;--blue-dark:#0f4c7c;--ink:#1c2b36;--muted:#5b6b77;--line:#d8e1e8;--bg:#f4f7f9;--accent:#0e7c7b;--amber:#b7791f;--red:#b3261e;--green:#137333}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);line-height:1.55}
+  a{color:var(--blue)}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 24px}
+  .topbar{background:var(--navy);color:#fff}
+  .topbar .wrap{display:flex;justify-content:space-between;align-items:center;padding-top:16px;padding-bottom:16px;gap:16px;flex-wrap:wrap}
+  .brand{font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:.95rem}
+  .brand span{color:#9fc7e8;font-weight:500;text-transform:none;letter-spacing:0}
+  .topbar nav a{color:#dcebf7;text-decoration:none;margin-left:22px;font-size:.95rem}
+  .hero{background:#fff;border-bottom:1px solid var(--line)}
+  .hero .wrap{padding-top:48px;padding-bottom:40px}
+  .eyebrow{color:var(--accent);font-weight:700;text-transform:uppercase;letter-spacing:.12em;font-size:.8rem;margin:0 0 12px}
+  h1{font-size:2.2rem;line-height:1.15;margin:0 0 14px;color:var(--navy)}
+  .lede{font-size:1.1rem;color:var(--muted);max-width:760px;margin:0}
+  main .wrap{padding-top:36px;padding-bottom:56px}
+  h2{color:var(--navy);font-size:1.5rem;margin:40px 0 12px}
+  h2:first-child{margin-top:0}
+  .flow{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;margin:18px 0}
+  .flow .box{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;flex:1 1 150px}
+  .flow .box strong{display:block;color:var(--navy)}
+  .flow .box span{color:var(--muted);font-size:.9rem}
+  .flow .arrow{align-self:center;color:var(--muted);font-size:1.2rem}
+  .controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0}
+  .controls button{font:inherit;font-weight:600;padding:10px 16px;border-radius:8px;border:1.5px solid var(--blue);background:#fff;color:var(--blue);cursor:pointer}
+  .controls button[aria-pressed="true"]{background:var(--blue);color:#fff}
+  .controls .hint{color:var(--muted);font-size:.92rem}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:600px){.grid{grid-template-columns:1fr}h1{font-size:1.8rem}.topbar nav a{margin-left:0;margin-right:18px}}
+  .panel{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px}
+  .panel h3{margin:0 0 4px;font-size:.95rem;color:var(--navy)}
+  .panel .sub{color:var(--muted);font-size:.82rem;margin:0 0 10px}
+  .panel canvas{width:100%;height:90px;display:block}
+  .panel .value{font-size:1.7rem;font-weight:700;color:var(--navy)}
+  .panel .unit{color:var(--muted);font-size:.9rem}
+  .ok{color:var(--green)} .warn{color:var(--amber)} .bad{color:var(--red)}
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:#eef3f7;color:var(--navy);font-size:.88rem;text-transform:uppercase;letter-spacing:.05em}
+  tr:last-child td{border-bottom:none}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;background:#eef3f7;padding:1px 5px;border-radius:4px}
+  pre{background:var(--navy);color:#dcebf7;border-radius:10px;padding:18px;overflow-x:auto;font-size:.86rem;line-height:1.5}
+  pre code{background:none;color:inherit;padding:0}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+  @media(max-width:760px){.cols{grid-template-columns:1fr}}
+  .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:20px 22px}
+  .card h3{margin-top:0;color:var(--navy)}
+  .card ul{padding-left:20px;margin-bottom:0}
+  .note{background:#fff;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:16px 20px;color:var(--muted)}
+  footer{border-top:1px solid var(--line);background:#fff;color:var(--muted);font-size:.92rem}
+  footer .wrap{padding-top:22px;padding-bottom:22px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  .alert-state{font-weight:700}
+</style>
+</head>
+<body>
+<div class="topbar"><div class="wrap">
+  <div class="brand">Demolab <span>— engineering demos</span></div>
+  <nav aria-label="Demos">
+    <a href="index.html">Home</a>
+    <a href="homelab.html">Homelab demo</a>
+    <a href="https://github.com/cymike/homelab">Source on GitHub</a>
+  </nav>
+</div></div>
+
+<header class="hero"><div class="wrap">
+  <p class="eyebrow">Demo 2 · Observability</p>
+  <h1>OpenTelemetry observability, end to end.</h1>
+  <p class="lede">A tiny shop service, fully instrumented with OpenTelemetry, running on my 7-node K3s homelab. Traces flow through an OTel Collector into Loki, metrics into Prometheus, and the whole thing is watched by SLO burn-rate alerts on a seven-panel Grafana dashboard.</p>
+</div></header>
+
+<main><div class="wrap">
+
+  <h2>How it fits together</h2>
+  <div class="flow" aria-label="Telemetry pipeline">
+    <div class="box"><strong>Demo service</strong><span>Python, 2 replicas on K3s. One span per request, a child span for the inventory lookup; Prometheus metrics from the same code path.</span></div>
+    <div class="arrow" aria-hidden="true">&rarr;</div>
+    <div class="box"><strong>OTel Collector</strong><span>OTLP in, two exporters out. Its own metrics are scraped too, so a dead Collector is itself an alert.</span></div>
+    <div class="arrow" aria-hidden="true">&rarr;</div>
+    <div class="box"><strong>Prometheus + Loki</strong><span>Metrics and alert rules in Prometheus; traces in Loki. A load generator keeps traffic flowing so the panels have data.</span></div>
+    <div class="arrow" aria-hidden="true">&rarr;</div>
+    <div class="box"><strong>Grafana + alerts</strong><span>Seven-panel dashboard; multi-window burn-rate alerts page on fast error-budget burn, ticket on slow burn.</span></div>
+  </div>
+  <p>The service deliberately fails about 2% of <code>/checkout</code> calls, so error panels are never flat zero and the alerts have something real to watch. Instrumentation lives in the service itself — no sidecar magic — and tracing degrades to a no-op if the Collector is unreachable, so telemetry failure never takes the app down with it.</p>
+
+  <h2>The dashboard, interactively</h2>
+  <p class="note"><strong>About this panel:</strong> the live cluster is on a private network, so this public version reproduces the real seven Grafana panels with representative traffic generated in your browser. Panel definitions, PromQL, SLOs, and alert thresholds below are the actual ones running in the lab. Pick a scenario to see how the panels and alerts respond.</p>
+  <div class="controls" role="group" aria-label="Traffic scenario">
+    <button type="button" data-scenario="normal" aria-pressed="true">Normal traffic</button>
+    <button type="button" data-scenario="errors" aria-pressed="false">Error spike</button>
+    <button type="button" data-scenario="latency" aria-pressed="false">Latency spike</button>
+    <span class="hint" id="scenario-hint">Baseline: ~10 req/s, ~2% synthetic checkout failures.</span>
+  </div>
+
+  <div class="grid">
+    <section class="panel"><h3>1 · Request rate</h3><p class="sub">sum by (route) (rate(http_requests_total[5m]))</p><canvas id="c-rate" width="300" height="90"></canvas><div><span class="value" id="v-rate">–</span> <span class="unit">req/s</span></div></section>
+    <section class="panel"><h3>2 · Error rate (5xx %)</h3><p class="sub">5xx share of all requests, 5m window</p><canvas id="c-err" width="300" height="90"></canvas><div><span class="value" id="v-err">–</span> <span class="unit">% errors</span></div></section>
+    <section class="panel"><h3>3 · Latency p50 / p95 / p99</h3><p class="sub">histogram_quantile over request-duration buckets</p><canvas id="c-lat" width="300" height="90"></canvas><div><span class="value" id="v-lat">–</span> <span class="unit">ms p95</span></div></section>
+    <section class="panel"><h3>4 · Availability — 7d SLO</h3><p class="sub">Target 99.9% over 30 days (alerts watch 7d windows)</p><div class="value" id="v-avail">–</div><p class="sub" id="v-avail-note">Error budget: 0.1%</p></section>
+    <section class="panel"><h3>5 · Error-budget burn rate</h3><p class="sub">1h vs 6h error ratio; page at 14.4× budget, ticket at 6×</p><canvas id="c-burn" width="300" height="90"></canvas><div><span class="value" id="v-burn">–</span> <span class="unit">× budget (1h)</span></div></section>
+    <section class="panel"><h3>6 · Service up</h3><p class="sub">up{job="observability-demo"} and up{job="otel-collector"}</p><div class="value ok" id="v-up">UP</div><p class="sub">App 2/2 replicas · Collector 1/1</p></section>
+    <section class="panel"><h3>7 · Slow requests (&gt;500ms)</h3><p class="sub">Share slower than 500ms, 1h; latency SLO allows 1%</p><div class="value" id="v-slow">–</div><p class="sub">Latency SLO: 99% under 500ms</p></section>
+    <section class="panel"><h3>Alert state</h3><p class="sub">What Prometheus would be firing in this scenario</p><div id="v-alerts"><span class="alert-state ok">No alerts firing</span></div></section>
+  </div>
+
+  <h2>SLOs drive the alerts, not thresholds</h2>
+  <table>
+    <thead><tr><th>Objective</th><th>Target</th><th>Error budget</th><th>Alerting</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Availability</strong> — share of requests that don't return 5xx</td><td>99.9% / 30d</td><td>0.1%</td><td>Page at 14.4× budget burn (1h window, 5m confirmation); ticket at 6× (6h window, 30m confirmation)</td></tr>
+      <tr><td><strong>Latency</strong> — share of requests under 500ms, from histogram buckets</td><td>99% / 30d</td><td>1% slow</td><td>Ticket at 14.4× budget burn over 1h</td></tr>
+    </tbody>
+  </table>
+  <p>This is the multi-window, multi-burn-rate method from the SRE Workbook: the confirmation window is what stops the fast-burn page from firing on noise at low traffic, and slow burn gets a ticket instead of a page because budget exhaustion in days is a different urgency than exhaustion in minutes.</p>
+
+  <h2>Alert rules</h2>
+  <table>
+    <thead><tr><th>Alert</th><th>Severity</th><th>What it proves</th></tr></thead>
+    <tbody>
+      <tr><td><code>ObservabilityDemoDown</code></td><td>Page</td><td>Scraping as a health signal — <code>up == 0</code> is the cheapest alert there is.</td></tr>
+      <tr><td><code>ObservabilityDemoAvailabilityBurnFast</code></td><td>Page</td><td>Error ratio above 14.4% over 1h <em>and</em> 5m: at that rate the 30-day budget is gone in about two days.</td></tr>
+      <tr><td><code>ObservabilityDemoAvailabilityBurnSlow</code></td><td>Ticket</td><td>6× budget over 6h, confirmed over 30m — budget gone in about five days if it holds.</td></tr>
+      <tr><td><code>ObservabilityDemoLatencyBurnFast</code></td><td>Ticket</td><td>Latency as an SLO, measured from histogram buckets rather than averages.</td></tr>
+      <tr><td><code>ObservabilityDemoHighErrorRate</code></td><td>Ticket</td><td>Error rate above 5% for an hour — real failures stacking on the synthetic baseline.</td></tr>
+      <tr><td><code>OtelCollectorDown</code></td><td>Ticket</td><td>Observing the observer: telemetry-pipeline failure is itself an incident.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>What it runs on</h2>
+  <div class="cols">
+    <div class="card"><h3>Stack</h3>
+      <ul>
+        <li>Prometheus v3.16.0 (in-cluster), Grafana 13.3.0, Loki 3.7.9, Alloy 1.21.3</li>
+        <li>OpenTelemetry Collector (contrib) — OTLP traces to Loki, metrics to Prometheus</li>
+        <li>Python service (stdlib HTTP, ~150 lines), 2 replicas on K3s</li>
+        <li>Load-generator Job for steady demo traffic</li>
+        <li>Plain Kubernetes manifests and config in git — no operators hiding the scrape config I want to be able to explain</li>
+      </ul>
+    </div>
+    <div class="card"><h3>Honest limits</h3>
+      <ul>
+        <li><strong>No alert routing yet.</strong> Alerts fire in Prometheus; nothing pages anybody (no Alertmanager in the lab). Detection is proven; notification is next.</li>
+        <li><strong>30-day SLOs, 15-day retention.</strong> Burn-rate alerts watch 7-day windows until retention grows past the objective window.</li>
+        <li><strong>Synthetic 2% failure rate.</strong> The raw error rate sits above the 0.1% budget at low traffic, so burn alerts fire on changes above baseline — a deliberate tension, and one worth naming out loud.</li>
+        <li><strong>Next steps:</strong> Alertmanager with a real route, exemplars linking metrics to traces, longer retention.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>Source</h2>
+  <p>The service, Collector config, Kubernetes manifests, Prometheus rules, SLO definitions, and Grafana dashboard JSON are in the public homelab repository under <code>observability-demo/</code>:</p>
+  <pre><code>observability-demo/
+  app/app.py                  # instrumented service (OTel + Prometheus)
+  collector/                  # OTel Collector config + deployment
+  k8s/                        # app deployment (2 replicas) + loadgen job
+  prometheus/alert-rules.yaml # recording rules + burn-rate alerts
+  prometheus/slos.yaml        # SLO definitions
+  grafana/                    # seven-panel dashboard JSON</code></pre>
+  <p><a href="https://github.com/cymike/homelab">github.com/cymike/homelab</a> · <a href="homelab.html">See the homelab it runs on &rarr;</a></p>
+
+</div></main>
+
+<footer><div class="wrap">
+  <span>Demolab — built and operated by Mike.</span>
+  <span><a href="index.html">All demos</a></span>
+</div></footer>
+
+<script>
+(function(){
+  var scenario="normal";
+  var hints={normal:"Baseline: ~10 req/s, ~2% synthetic checkout failures.",
+             errors:"Checkout failures jump to ~18% — fast-burn page territory (14.4× budget).",
+             latency:"Downstream slows down — p95 pushes past the 500ms SLO line."};
+  var N=48, rate=[],err=[],p50=[],p95=[],p99=[],burn=[];
+  function target(){
+    if(scenario==="errors") return {rate:10,err:18,p50:140,p95:320,p99:520,burn:180,slow:2.1,avail:97.4};
+    if(scenario==="latency") return {rate:9,err:1.1,p50:380,p95:860,p99:1400,burn:11,slow:16.5,avail:98.9};
+    return {rate:10,err:0.9,p50:110,p95:240,p99:410,burn:9,slow:0.6,avail:99.1};
+  }
+  function jitter(v,amt){return Math.max(0,v+(Math.random()-0.5)*2*amt);}
+  function push(){
+    var t=target();
+    rate.push(jitter(t.rate,1.2)); err.push(jitter(t.err,t.err*0.18+0.15));
+    p50.push(jitter(t.p50,18)); p95.push(jitter(t.p95,45)); p99.push(jitter(t.p99,80));
+    burn.push(jitter(t.burn,t.burn*0.15+1));
+    [rate,err,p50,p95,p99,burn].forEach(function(a){while(a.length>N)a.shift();});
+  }
+  for(var i=0;i<N;i++)push();
+  function draw(id,series,colors,min){
+    var c=document.getElementById(id); if(!c)return;
+    var ctx=c.getContext("2d"),W=c.width,H=c.height;
+    ctx.clearRect(0,0,W,H);
+    var max=min||0;
+    series.forEach(function(s){s.forEach(function(v){if(v>max)max=v;});});
+    max*=1.15;
+    ctx.strokeStyle="#e3ebf1";ctx.lineWidth=1;
+    for(var g=1;g<4;g++){ctx.beginPath();ctx.moveTo(0,H*g/4);ctx.lineTo(W,H*g/4);ctx.stroke();}
+    series.forEach(function(s,si){
+      ctx.strokeStyle=colors[si];ctx.lineWidth=2;ctx.beginPath();
+      s.forEach(function(v,i){var x=i/(N-1)*W,y=H-4-(v/max)*(H-10);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+      ctx.stroke();
+    });
+  }
+  function last(a){return a[a.length-1];}
+  function render(){
+    var t=target();
+    draw("c-rate",[rate],["#1769aa"],14);
+    draw("c-err",[err],["#b3261e"],6);
+    draw("c-lat",[p50,p95,p99],["#0e7c7b","#1769aa","#b7791f"],600);
+    draw("c-burn",[burn],["#b7791f"],30);
+    document.getElementById("v-rate").textContent=last(rate).toFixed(1);
+    document.getElementById("v-err").textContent=last(err).toFixed(1);
+    document.getElementById("v-lat").textContent=Math.round(last(p95));
+    document.getElementById("v-burn").textContent=Math.round(last(burn));
+    var av=document.getElementById("v-avail");
+    av.textContent=t.avail.toFixed(1)+"%";
+    av.className="value "+(t.avail>=99.9?"ok":(t.avail>=99?"warn":"bad"));
+    document.getElementById("v-avail-note").textContent=
+      "Target 99.9% · synthetic 2% failures keep the raw rate above budget by design";
+    var sl=document.getElementById("v-slow");
+    sl.textContent=t.slow.toFixed(1)+"%";
+    sl.className="value "+(t.slow<=1?"ok":(t.slow<=14.4?"warn":"bad"));
+    var alerts=document.getElementById("v-alerts");
+    if(scenario==="errors")alerts.innerHTML='<span class="alert-state bad">PAGE · ObservabilityDemoAvailabilityBurnFast</span><br><span class="alert-state warn">Ticket · ObservabilityDemoHighErrorRate</span>';
+    else if(scenario==="latency")alerts.innerHTML='<span class="alert-state warn">Ticket · ObservabilityDemoLatencyBurnFast</span>';
+    else alerts.innerHTML='<span class="alert-state ok">No alerts firing</span><br><span class="sub">Burn alerts watch for changes above the synthetic baseline.</span>';
+  }
+  document.querySelectorAll("[data-scenario]").forEach(function(b){
+    b.addEventListener("click",function(){
+      scenario=b.getAttribute("data-scenario");
+      document.querySelectorAll("[data-scenario]").forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false");});
+      document.getElementById("scenario-hint").textContent=hints[scenario];
+      for(var i=0;i<14;i++)push();
+      render();
+    });
+  });
+  render();
+  setInterval(function(){push();render();},1600);
+})();
+</script>
+</body>
+</html>
