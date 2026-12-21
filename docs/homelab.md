@@ -490,7 +490,7 @@ Grafana + Loki + log shipper, all running as **host systemd services on kubebase
   on failure; a failed data source leaves that section on its previous
   content with its old "as of" date. Test-run 2026-11-27 17:02 PT:
   7/7 sections fresh, 0 warnings, verified live — donor cymike 16 WUs,
-  41,416 points. Daily cron `demolab-snapshots-daily-refresh` 06:30 PT,
+  41,416 points. Daily cron `demolab-snapshots-daily-refresh` ~07:26 PT,
   silent unless the run fails.
 - **Demolab — counter links to changelog detail pages — DONE 2026-11-26.**
   Mike: the top counter should click through to a changelog page per
@@ -681,6 +681,34 @@ Grafana + Loki + log shipper, all running as **host systemd services on kubebase
   VM config, or systemd ShowStatus=no; Mike's pick, then
   slow-window reboot test. Until then any kubebase
   reboot/shutdown can wedge the same way.
+
+- **Cleanups + hardening wave 2 — DONE 2026-12-20 evening.**
+  Mike unparked hardening remotely (training stays his focus;
+  physical BIOS check Dec 28/29). Cleanups: Terraform backend
+  locking migrated DynamoDB → S3 `use_lockfile` (plan: no
+  changes, nothing applied, AWS spend $0.00; `homelab-tf-lock`
+  table idle, retirement is Mike's call); module README current;
+  `tfplan` gitignored; demolab cron time corrected to ~07:26 PT
+  in docs; root-automation key labelled on kube2; stale
+  `demo/workbench.jpg` deleted from both Forgejos. Hardening,
+  all verified live, backups in `~/hardening-backups-20261220/`
+  on kubebase: **H3** n8n/Postgres creds now Kubernetes Secrets
+  (`n8n-secrets`, `postgres-secrets`, secretKeyRef; plaintext
+  annotations + 12 old ReplicaSets deleted; backup run proven).
+  **M3** Loki :3100/:9096 bound to 127.0.0.1 (LAN/ens4 refuse;
+  Grafana/Alloy/demolab refresh unaffected). **L4**
+  Grafana/Loki/Alloy run as dedicated system users (HAProxy
+  already dropped privileges). **M4** kubebase ufw live:
+  default-deny incoming; LAN gets 22/8080/3000 only; isolated
+  net gets cluster + lab services; lo/tailscale0/flannel.1/cni0
+  trusted; routed ACCEPT (K3s forwarding untouched); stale
+  30678-anywhere rule deleted; verified fresh SSH, 7/7 Ready,
+  F@H Running, DHCP OK, worker→tinyproxy 200 before cancelling
+  the 15-min auto-rollback. Remaining plan-only: M1 (accepted,
+  Mike's exclusion), M2 residual (6443 firewall-blocked from
+  LAN; bind scoping needs a restart window), L6 Proxmox 2FA
+  (needs Mike), M4 forwarding/NodePort-DNAT residual, DynamoDB
+  table retirement. Details in CHANGELOG Security/Known issues.
 
 ## Grafana "Batch compute" dashboard — done 2026-11-17
 

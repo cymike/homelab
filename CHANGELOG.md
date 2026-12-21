@@ -40,9 +40,9 @@ current version, with the root cause and the fix. Never delete a fixed bug
 
 Work in progress — not in a version yet. Folding@home's first work unit
 completed and credited 2026-11-23 (see Fixed) and the lab now runs 8
-concurrent cymike folding jobs (see Added). Next milestone: the remaining
-hardening fixes (H3/M3/M4 — Mike wants to wait until he is physically at
-the machines again, in about a month, before making those changes).
+concurrent cymike folding jobs (see Added). Hardening wave 2 (H3/M3/M4/L4) was executed remotely 2026-12-20 at
+Mike's direction (see Security); remaining audit items are plan-only
+(M1 accepted, M2 residual, L6) plus the Dec 28/29 physical checks.
 
 ### Added
 - **K3s upgrade readiness checklist filed — 2026-12-20 (audit only,
@@ -110,7 +110,7 @@ the machines again, in about a month, before making those changes).
   as before: HAProxy (no stats listener) and Postgres/n8n execution
   counts (no unauthenticated read-only path). Test-run 2026-11-27
   17:02 PT: 7/7 sections fresh, 0 warnings, verified live. Daily
-  cron `demolab-snapshots-daily-refresh` runs 06:30 PT, silent unless
+  cron `demolab-snapshots-daily-refresh` runs ~07:26 PT, silent unless
   the run fails.
 - **GitHub mirror — constant sync automation — DONE 2026-11-27.**
   Mike: the public mirror should stay in sync with every repo update,
@@ -539,6 +539,21 @@ the machines again, in about a month, before making those changes).
   Fixed).
 
 ### Changed
+- **Small cleanups batch — DONE 2026-12-20.** Mike authorized the
+  cleanup + hardening pass while training stays his focus.
+  Terraform S3 backend locking migrated from the deprecated
+  DynamoDB table to S3-native `use_lockfile` (`init -reconfigure`,
+  plan verified **no changes**; nothing applied; AWS spend $0.00;
+  the `homelab-tf-lock` table still exists — retiring it is Mike's
+  call); module README status/bootstrap brought current (applied
+  2026-12-19); `tfplan` added to `.gitignore`. Demolab snapshot
+  cron time corrected in docs (~07:26 PT, was written 06:30).
+  Root-automation SSH key labelled on kube2
+  (`kubebase-root-automation-midnight-backup` comment; backup of
+  authorized_keys kept; root SSH verified after). Stale
+  `demo/workbench.jpg` deleted from both Forgejo instances (the
+  helper grew a `delfile` command; verified 404 after).
+  `/tmp/dhcp_test.py` probes already gone.
 - **Autostart audit — kubeprox VM autostart + HAProxy boot-enable —
   DONE 2026-12-14.** Mike's pick (and the PCI reset stays on hold
   while the cluster is stable). The 4 K3s VMs now autostart on
@@ -1111,6 +1126,39 @@ the machines again, in about a month, before making those changes).
   automation SSH key (`id_root_automation`) — not done.
 
 ### Security
+- **Hardening wave 2 executed — H3, M3, L4, M4 DONE 2026-12-20,
+  verified live.** Mike unparked the wave remotely ("execute what
+  doesn't need my input, all logged and noted"); backups of every
+  touched config/manifest in `~/hardening-backups-20261220/` on
+  kubebase. **H3:** n8n + Postgres credentials moved from plaintext
+  Deployment env to Kubernetes Secrets (`n8n/n8n-secrets`,
+  `databases/postgres-secrets`, `secretKeyRef`); the
+  `last-applied-configuration` annotations (which embedded the
+  plaintext) removed and all 12 old ReplicaSets carrying plaintext
+  env deleted. Verified: both pods Running, HAProxy :8080 200,
+  storage workflow active with current executions, manual backup run
+  exit 0 (163 MB gzip, `gzip -t` OK, 132 COPY statements; a first
+  attempt during the rollout dumped from the terminating container
+  and failed — rerun after rollout settled passed). Sanitized
+  manifests filed in `n8n/` (no values). **M3:** Loki HTTP :3100 +
+  gRPC :9096 bound to 127.0.0.1 only (all consumers — Grafana,
+  Alloy, demolab refresh — are localhost); LAN and ens4 now refuse;
+  Loki ready, labels query OK, Alloy error-free, demolab refresh
+  run OK. **L4:** Grafana/Loki/Alloy now run as dedicated system
+  users (data/config ownership fixed; Alloy in `adm` for the alert
+  log); HAProxy already dropped to the `haproxy` user. All verified
+  active with endpoints answering. **M4:** kubebase host firewall
+  live (ufw, default-deny incoming, allow outgoing, routed ACCEPT
+  so K3s forwarding is untouched): lo/tailscale0/flannel.1/cni0
+  trusted; LAN (10.0.0.0/24 on ens3) gets only 22/8080/3000;
+  isolated net (10.11.175.0/24 on ens4) gets 22/6443/10250/8888/
+  9001/8081, NodePorts 30000-32767, VXLAN 8472/udp, TFTP/NTP/DNS,
+  DHCP broadcast; Tailscale 41641/udp. A stale pre-existing ufw
+  rule allowing 30678/tcp from anywhere was deleted. Enabled
+  behind a 15-min auto-rollback timer, cancelled after fresh-SSH +
+  7/7 Ready + F@H 5 Running + :8080/:3000 200 + DHCP check OK +
+  worker-to-tinyproxy 200 verification. This also closes most of
+  M2 (6443 no longer LAN-allowed). Residuals in Known issues.
 - **Hardening audit 2026-11-17 evening (read-only).** Update 2026-11-17
   evening: the safe batch (H1, H2, L1, L2, L3, L5, L7) is APPLIED and
   verified live — see Fixed. M1 was explicitly EXCLUDED by Mike (ignore
@@ -1127,24 +1175,30 @@ the machines again, in about a month, before making those changes).
     cluster-admin grant. — FIXED 2026-11-17 evening (binding deleted;
     see Fixed).
   - **High — H3: n8n + Postgres credentials are plaintext env vars in
-    the Deployment manifests**, not Secrets.
+    the Deployment manifests**, not Secrets. — FIXED 2026-12-20
+    (Secrets + secretKeyRef; see wave-2 entry above).
   - **Medium — M1: password auth ON for cy on kubebase** (reachable from
     the LAN + Tailscale, cy has passwordless sudo; same on kube2/kube3;
     the 4 VMs already have it OFF). — EXCLUDED by Mike 2026-11-17
     (ignore cy account fixes); left as-is.
   - **Medium — M2: K3s API :6443 exposed on the LAN side** (auth required,
-    401 for anonymous — good — but the surface is exposed).
+    401 for anonymous — good — but the surface is exposed). — MITIGATED
+    2026-12-20 by the M4 firewall (no ens3 allow for 6443); residual
+    plan in Known issues.
   - **Medium — M3: Loki :3100 has no auth and is reachable from the
-    LAN** (anyone can read/pollute alert logs).
+    LAN** (anyone can read/pollute alert logs). — FIXED 2026-12-20
+    (bound to 127.0.0.1; see wave-2 entry above).
   - **Medium — M4: no host firewall anywhere; kubebase forwards freely
     LAN↔isolated net** (the isolated net is protected by routing only —
     a LAN host adding a static route via 10.0.0.206 gets full access).
+    — INPUT side FIXED 2026-12-20 (ufw default-deny; see wave-2 entry
+    above); forwarding/NodePort-DNAT residual in Known issues.
   - **Low — L1: alert listener :9001 on 0.0.0.0** (LAN-reachable; fake
     alerts possible) — FIXED 2026-11-17 evening (bound to 10.11.175.130
     only). **L2: apt-cacher-ng :3142 on 0.0.0.0** — FIXED 2026-11-17
     evening (bound to localhost). **L3: old socat :9000 listener still
     running** (unused, since Nov 13) — FIXED 2026-11-17 evening (stopped
-    + disabled). **L4: Grafana/Loki/HAProxy run as root on kubebase.
+    + disabled). **L4: Grafana/Loki/HAProxy run as root on kubebase — FIXED 2026-12-20 (dedicated users; HAProxy already dropped privileges).
     L5: rpcbind :111 on kubeprox** — FIXED 2026-11-17 evening (disabled).
     **L6: no 2FA on the Proxmox web UI. L7:
     `/home/cy/k3s-airgap/jumpbox-setup.sh` is world-writable
@@ -1178,6 +1232,25 @@ the machines again, in about a month, before making those changes).
   wedge (see git history for the Known-issues entry).
 
 ### Known issues (open — not yet fixed)
+- **Hardening residuals — plan-only items (2026-12-20).** After wave
+  2 (see Security): **M1** cy password auth remains ON by Mike's
+  explicit exclusion (accepted risk; fix when he says so: set
+  `PasswordAuthentication no` on kubebase/kube2/kube3 after
+  confirming key access, as the VMs already have). **M2 residual:**
+  6443 is firewall-blocked from the LAN but still binds all
+  interfaces; full fix is K3s `bind-address`/tls-san scoping to
+  ens4 + tailscale, needs a control-plane restart window and
+  worker rejoin verification — schedule deliberately, not needed
+  while the firewall holds. **L6:** no 2FA on the Proxmox web UI —
+  needs Mike (TOTP enrollment in the UI; kubeprox is isolated-net
+  only, so exposure is low). **M4 residual:** kubebase FORWARD
+  policy remains ACCEPT (K3s/flannel depend on it) and kube-proxy
+  NodePort DNAT sits ahead of ufw in the chains, so NodePort
+  services may still be reachable via the LAN IP; restricting
+  forwarding needs a designed rule set + reboot/rollout test.
+  Traefik 80/443 deliberately not firewall-allowed (unused).
+  **DynamoDB lock table** `homelab-tf-lock` idle after the
+  use_lockfile migration; delete only on Mike's say-so.
 - **Autostart gaps that need hands or the TrueNAS UI** (2026-12-14,
   from the autostart audit). The software side is now fully
   automated (see Changed), but three things cannot be verified or
@@ -1194,7 +1267,7 @@ the machines again, in about a month, before making those changes).
   automation continues. Update 2026-12-14 evening: Mike confirmed
   kubebase start-on-boot is checked in the TN2 GUI and TN2 apps
   autostart by default — gaps (1) and (3) closed; the BIOS check
-  cannot happen until at least 2026-12-26. The 2026-12-15 reboot
+  cannot happen until Dec 28/29 (Mike, 2026-12-20). The 2026-12-15 reboot
   test then failed on kubebase itself — see the entry above.
 - **Tinyproxy filter is a bare-IP whitelist** (2026-11-17). F@H
   rotates work servers; a future assignment to a NEW bare-IP work

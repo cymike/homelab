@@ -1,22 +1,19 @@
-# Remote state in S3 with DynamoDB locking — PLACEHOLDER VALUES.
+# Remote state in S3 with S3-native lockfile locking.
 #
-# Nothing here points at a real bucket yet, and that is deliberate:
-# local work (fmt / validate / test) always runs with
-# `terraform init -backend=false`, so Terraform never tries to reach AWS.
-#
-# Before the first real apply, bootstrap the state bucket + lock table
-# once (exact aws-cli commands are in README.md, "Bootstrap remote
-# state"), then replace the two REPLACE-ME values below and run a plain
-# `terraform init` to migrate state into S3.
+# Bootstrapped 2026-12-14 (state bucket created versioned + encrypted +
+# public-access-blocked); first apply 2026-12-19. Locking migrated from
+# the DynamoDB table (homelab-tf-lock, now deprecated by the provider)
+# to use_lockfile on 2026-12-20. The DynamoDB table still exists;
+# retiring it is a separate decision.
 #
 # Backend blocks cannot use variables — that is why these are literals.
 
 terraform {
   backend "s3" {
-    bucket         = "homelab-tfstate-861341509539" # globally unique, created in the bootstrap step
-    key            = "s3-cloudfront-site/terraform.tfstate"
-    region         = "us-east-2"
-    dynamodb_table = "homelab-tf-lock" # created in the bootstrap step
-    encrypt        = true
+    bucket       = "homelab-tfstate-861341509539"
+    key          = "s3-cloudfront-site/terraform.tfstate"
+    region       = "us-east-2"
+    use_lockfile = true
+    encrypt      = true
   }
 }

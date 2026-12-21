@@ -42,3 +42,7 @@ alloy-linux-amd64.zip
 .terraform/
 *.tfstate
 *.tfstate.backup
+
+# Terraform plan binaries (contain account-specific values)
+tfplan
+*.tfplan

@@ -5,9 +5,12 @@ bucket as the origin, **CloudFront** as the only public face. First AWS
 project for the homelab — chosen over VPC + EC2 because it costs roughly
 nothing at demo traffic and there is no server to patch or babysit.
 
-Status: code complete and tested offline (`terraform test` with a mock
-provider). **Not applied yet** — that waits on AWS credentials and the
-one-time remote-state bootstrap below.
+Status: **applied 2026-12-19** — 9 resources created, CloudFront live,
+origin bucket private (direct S3 access returns 403). State locking
+migrated from DynamoDB to S3-native `use_lockfile` on 2026-12-20
+(plan verified: no changes). The old DynamoDB lock table still exists;
+retiring it is a separate decision. Actual AWS spend verified $0.00 on
+2026-12-20 (budget `homelab-monthly-guardrail`).
 
 ## What it builds
 
@@ -38,8 +41,8 @@ viewer ──HTTPS──▶ CloudFront distribution (PriceClass_100, CachingOpti
                   public access blocked · versioning · SSE-S3
                   bucket policy: only this distribution may read
 
-Terraform state ──▶ S3 state bucket (versioned, encrypted)
-                    + DynamoDB table for state locking
+Terraform state ──▶ S3 state bucket (versioned, encrypted,
+                    S3-native lockfile locking)
 ```
 
 The bucket is **not** an S3 website endpoint — website hosting requires a
@@ -56,8 +59,9 @@ Roughly **$0–1/month**:
   is the cheapest tier beyond the free allowance.
 - **S3** — a few KB of HTML: storage is fractions of a cent; requests are
   negligible. Versioning keeps old copies of tiny files.
-- **State bucket + DynamoDB lock table** — pennies (on-demand DynamoDB,
-  a handful of lock operations per apply).
+- **State bucket** — pennies (a few KB of state; lockfile locking is
+  just S3 objects). The legacy DynamoDB lock table is on-demand and
+  idle; it costs nothing until retired.
 - No Route 53 hosted zone (default CloudFront domain), no certificate
   fees, no load balancer, no always-on compute. Nothing bills by the hour.
 
@@ -69,7 +73,7 @@ apply anyway — that is the seatbelt, not an afterthought.
 ## Local checks (no AWS account needed)
 
 ```bash
-terraform init -backend=false   # never touches AWS; backend.tf is placeholders
+terraform init -backend=false   # never touches AWS
 terraform fmt -check -recursive
 terraform validate
 terraform test                  # mock provider; asserts the security shape
@@ -80,15 +84,14 @@ enabled, SSE-S3 default encryption, OAC `signing_behavior = "always"` with
 SigV4, default root object `index.html`, HTTP→HTTPS redirect, cheapest
 price class, and both error-code mappings.
 
-## Bootstrap remote state (one time, before first apply)
+## Bootstrap remote state (done 2026-12-14; kept for reference)
 
 Terraform state needs a home that exists before Terraform runs — the
-classic chicken-and-egg. Create it once with the AWS CLI (pick globally
-unique names; region `us-east-2`):
+classic chicken-and-egg. It was created once with the AWS CLI (region
+`us-east-2`):
 
 ```bash
 STATE_BUCKET=<your-unique-state-bucket-name>
-LOCK_TABLE=<your-lock-table-name>
 
 # State bucket: versioned (state history = undo), encrypted, private.
 aws s3api create-bucket --bucket "$STATE_BUCKET" --region us-east-2 \
@@ -102,24 +105,24 @@ aws s3api put-public-access-block --bucket "$STATE_BUCKET" \
   --public-access-block-configuration \
   BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
 
-# Lock table: on-demand, one hash key named LockID (Terraform's contract).
-aws dynamodb create-table --table-name "$LOCK_TABLE" --region us-east-2 \
-  --billing-mode PAY_PER_REQUEST \
-  --attribute-definitions AttributeName=LockID,AttributeType=S \
-  --key-schema AttributeName=LockID,KeyType=HASH
+# Locking originally used a DynamoDB table; since 2026-12-20 the backend
+# uses S3-native lockfile locking (use_lockfile = true) and no table is
+# needed for a fresh bootstrap.
 ```
 
-Then put the two names into `backend.tf` (replace the `REPLACE-ME-…`
-placeholders — backend blocks can't use variables, so they are literals).
+Then put the bucket name into `backend.tf` (backend blocks can't use
+variables, so it is a literal).
 
-## Apply (when credentials exist)
+## Apply
 
-Prerequisites: AWS CLI authenticated (short-lived login or an IAM user's
-keys in the environment/profile — never committed to the repo), billing +
-budget alarms set, bootstrap above done, `backend.tf` placeholders filled.
+Prerequisites: AWS CLI authenticated (short-lived `aws login` session —
+never committed to the repo), billing + budget alarms set, bootstrap
+above done. Note: the AWS provider does not read the login profile
+directly; export short-lived credentials first:
+`eval "$(aws configure export-credentials --profile homelab --format env)"`.
 
 ```bash
-terraform init        # now with the real S3 backend; migrates state if any
+terraform init        # real S3 backend with lockfile locking
 terraform plan -var="bucket_name=<globally-unique-site-bucket>"
 terraform apply -var="bucket_name=<globally-unique-site-bucket>"
 terraform output site_url
@@ -152,8 +155,8 @@ terraform destroy -var="bucket_name=<globally-unique-site-bucket>"
 ```
 
 CloudFront disable/delete also takes minutes; Terraform waits for it.
-Delete the state bucket and lock table **last**, by hand, only when no
-module uses them anymore — destroying state storage first orphans
+Delete the state bucket (and the legacy DynamoDB lock table) **last**,
+by hand, only when no module uses them anymore — destroying state storage first orphans
 everything it tracked.
 
 ## Security notes
@@ -170,8 +173,8 @@ everything it tracked.
   `.terraform.lock.hcl` is committed, so provider builds are reproducible.
   After the Dec 2026 HashiCorp incident: self-managed Terraform was not
   impacted, but verify download checksums and don't auto-upgrade.
-- State lives in a versioned, encrypted, private bucket with DynamoDB
-  locking — concurrent applies can't corrupt it, and state history gives
+- State lives in a versioned, encrypted, private bucket with S3-native
+  lockfile locking — concurrent applies can't corrupt it, and state history gives
   an undo path. State can contain sensitive values; treat the state
   bucket as a secret store.
 - Credentials never enter the repo: no keys in `.tf` files, no

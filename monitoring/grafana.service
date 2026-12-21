@@ -5,7 +5,7 @@ Wants=loki.service
 
 [Service]
 Type=simple
-User=root
+User=grafana
 WorkingDirectory=/opt/grafana
 ExecStart=/opt/grafana/bin/grafana server --homepath=/opt/grafana --config=/etc/grafana/grafana.ini --packaging=tar
 Restart=always
