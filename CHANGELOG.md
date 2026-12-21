@@ -45,6 +45,13 @@ hardening fixes (H3/M3/M4 — Mike wants to wait until he is physically at
 the machines again, in about a month, before making those changes).
 
 ### Added
+- **K3s upgrade readiness checklist filed — 2026-12-20 (audit only,
+  nothing upgraded).** `docs/k3s-upgrade-readiness-checklist-2026-12-20.md`:
+  all 7 nodes Ready on v1.36.4+k3s1, no removed 1.37/1.38 feature gate set
+  on any node (config grep + kubelet configz), QXL blacklist verified live
+  (no longer a blocker). Hard blocker for 1.38 is upstream — K3s 1.38 is
+  RC-only as of Dec 20; staged path is 1.37 first (Dec 19 plan; target
+  patch pick 1.37.3 vs 1.37.4 awaits Mike), then 1.38 after GA + soak.
 - **AWS S3 + CloudFront site APPLIED and live — 2026-12-19.**
   Mike approved the Dec 14 plan; re-plan matched exactly (9 to add,
   0 change, 0 destroy) and `terraform apply` completed: 9 added.
